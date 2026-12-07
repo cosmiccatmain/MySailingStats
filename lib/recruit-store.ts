@@ -68,6 +68,12 @@ function subscribe(cb: () => void) {
   };
 }
 
+/** Re-read after the state was replaced from another source (account sync). */
+export function reloadRecruit() {
+  cached = read();
+  window.dispatchEvent(new Event(EVENT));
+}
+
 export function useRecruit(): State {
   return useSyncExternalStore(subscribe, () => (cached ??= read()), () => EMPTY);
 }

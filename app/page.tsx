@@ -4,18 +4,23 @@ import { SearchBox } from "@/components/site/SearchBox";
 import { SiteFooter, SiteHeader } from "@/components/site/SiteHeader";
 import { unstable_cache } from "next/cache";
 import { latestResults, upcomingRegattas, type RecentRegatta, type UpcomingRegatta } from "@/lib/home";
+import { popularSearches, type PopularItem } from "@/lib/popular";
+import { trendingSearches } from "@/lib/search-log";
 
 // Latest results and upcoming regattas are refreshed hourly.
 export const revalidate = 3600;
 
-const TOPICS: [string, string, string][] = [
-  ["Optimist Nationals", "regattas", "Regattas"],
+// Shown if Clubspot can't be reached when the list refreshes.
+const FALLBACK: PopularItem[] = [
+  ["Optimist Nationals", "regattas", "Regatta"],
   ["Annapolis Yacht Club", "clubs", "Club"],
-  ["Optimist Team Trials", "regattas", "Regattas"],
+  ["Optimist Team Trials", "regattas", "Regatta"],
   ["California Yacht Club", "clubs", "Club"],
-  ["Orange Bowl", "regattas", "Regattas"],
+  ["Orange Bowl", "regattas", "Regatta"],
   ["22179", "boats", "Sail number"],
-];
+].map(([q, type, kind]) => ({ label: q, href: `/search?${new URLSearchParams({ q, type, via: "popular" })}`, kind: kind as PopularItem["kind"], detail: "" }));
+
+const free = (q: string, type: string) => `/search?${new URLSearchParams({ q, type, via: "popular" })}`;
 
 const within = <T,>(p: Promise<T>, ms: number, fallback: T) =>
   Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]).catch(() => fallback);
@@ -35,8 +40,19 @@ const homeData = unstable_cache(
   { revalidate: 3600 },
 );
 
+// Re-resolved every hour, so the list follows the season (and, with Supabase, what people search).
+const popularData = unstable_cache(
+  async () => {
+    const trending = await within(trendingSearches(), 9000, []);
+    const items = await within(popularSearches(trending), 20000, [] as PopularItem[]);
+    return { items: items.length >= 4 ? items : FALLBACK, updated: new Date().toISOString() };
+  },
+  ["popular-v1"],
+  { revalidate: 3600 },
+);
+
 export default async function Home() {
-  const { latest, upcoming } = await homeData();
+  const [{ latest, upcoming }, popular] = await Promise.all([homeData(), popularData()]);
   return (
     <div className="page">
       <p className="notice">
@@ -56,9 +72,9 @@ export default async function Home() {
         </div>
         <div className="try">
           <span>Try</span>
-          <Link href={`/search?${new URLSearchParams({ q: "Optimist Nationals", type: "regattas" })}`}>Optimist Nationals</Link>
-          <Link href={`/search?${new URLSearchParams({ q: "Annapolis Yacht Club", type: "clubs" })}`}>Annapolis Yacht Club</Link>
-          <Link href={`/search?${new URLSearchParams({ q: "22179", type: "boats" })}`}>Sail 22179</Link>
+          <Link href={free("Optimist Nationals", "regattas")}>Optimist Nationals</Link>
+          <Link href={free("Annapolis Yacht Club", "clubs")}>Annapolis Yacht Club</Link>
+          <Link href={free("22179", "boats")}>Sail 22179</Link>
         </div>
       </div>
 
@@ -126,13 +142,17 @@ export default async function Home() {
         <section className="band">
           <div className="band-head">
             <h2>Popular searches</h2>
+            <span className="band-note">Updated hourly · free to open</span>
           </div>
           <ul className="topics">
-            {TOPICS.map(([q, type, kind]) => (
-              <li key={q}>
-                <Link href={`/search?${new URLSearchParams({ q, type })}`}>
-                  <b>{q}</b>
-                  <small>{kind}</small>
+            {popular.items.map((t) => (
+              <li key={t.href}>
+                <Link href={t.href}>
+                  <span className="t-main">
+                    <b>{t.label}</b>
+                    {t.detail && <em>{t.detail}</em>}
+                  </span>
+                  <small>{t.kind}</small>
                 </Link>
               </li>
             ))}

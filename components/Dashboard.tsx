@@ -50,6 +50,7 @@ import { computeRatings, sailorKey, type RatingPoint } from "@/lib/rating";
 import { percentile } from "@/lib/standings";
 import { toLoaded, type RegattaResult } from "@/lib/stats";
 import { markPaid, paidFor, spend, useWallet } from "@/lib/wallet";
+import { VerifiedBadge, VerifyButton, ViewCount } from "@/components/auth/Badge";
 
 type Profile = { name: string };
 type Filters = { green: boolean; other: boolean };
@@ -336,7 +337,10 @@ export default function Dashboard() {
                   {initialsOf(profile.name)}
                 </span>
                 <div style={{ minWidth: 0 }}>
-                  <h1>{profile.name}</h1>
+                  <h1>
+                    {profile.name}
+                    <VerifiedBadge name={profile.name} size={30} />
+                  </h1>
                   <div className="sub">
                     {myClub && (
                       <span>
@@ -360,10 +364,12 @@ export default function Dashboard() {
                       <RefreshCw aria-hidden />
                       {progress ? "Updating…" : store.scannedAt ? `Updated ${fmtDate(store.scannedAt)}` : "Not loaded yet"}
                     </span>
+                    <ViewCount name={profile.name} />
                   </div>
                 </div>
               </div>
               <div className="dash-actions" ref={actionsRef}>
+                <VerifyButton name={profile.name} />
                 <button className={`plan-chip${plus ? " plus" : ""}`} onClick={() => (setPlanOpen(!planOpen), setMenuOpen(false))} aria-expanded={planOpen}>
                   {plus ? <Sparkles aria-hidden /> : <BarChart3 aria-hidden />}
                   {dash.name}

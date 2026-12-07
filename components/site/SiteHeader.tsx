@@ -7,6 +7,27 @@ import { Logo } from "./Art";
 import { ThemeToggle } from "./ThemeToggle";
 import { FREE_CREDITS, fmtCredits, hasFeature, PLANS } from "@/lib/plans";
 import { useWallet } from "@/lib/wallet";
+import { InboxBell } from "@/components/auth/Inbox";
+import { displayName, initials, useAccount } from "@/lib/account";
+import { supabaseReady } from "@/lib/supabase/config";
+
+/** Avatar for a signed-in visitor, or "Sign in". */
+function AccountButton() {
+  const a = useAccount();
+  if (!supabaseReady) return null;
+  if (!a.ready) return <span className="acct-btn ghost" aria-hidden />;
+  if (!a.user)
+    return (
+      <Link href="/login" className="signin-link">
+        Sign in
+      </Link>
+    );
+  return (
+    <Link href="/account" className="acct-btn" title={`${displayName(a)} · account`} aria-label="Your account">
+      {initials(displayName(a))}
+    </Link>
+  );
+}
 
 /** The sailor saved on this browser (set from the dashboard). */
 function useProfileName(): string {
@@ -73,6 +94,8 @@ export function SiteHeader({ variant = "bar" }: { variant?: "bar" | "shell" }) {
         </Link>
         <div className="nav-right" ref={ref}>
           <CreditsPill />
+          <InboxBell />
+          <AccountButton />
           <button className="menu-btn" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
             <span className="bars" aria-hidden>
               <i />
@@ -127,6 +150,7 @@ export function SiteHeader({ variant = "bar" }: { variant?: "bar" | "shell" }) {
                     <Link href="/pricing">Upgrade</Link>
                   )}
                 </div>
+                {supabaseReady && <AccountLinks />}
                 <div className="theme">
                   Appearance
                   <ThemeToggle />
@@ -137,6 +161,25 @@ export function SiteHeader({ variant = "bar" }: { variant?: "bar" | "shell" }) {
         </div>
       </div>
     </header>
+  );
+}
+
+function AccountLinks() {
+  const a = useAccount();
+  if (!a.user)
+    return (
+      <div className="mp-acct-links">
+        <Link href="/login">Sign in</Link>
+        <Link href="/login?mode=signup">Create account</Link>
+      </div>
+    );
+  return (
+    <div className="mp-acct-links">
+      <Link href="/account">Account</Link>
+      <Link href="/inbox">Inbox</Link>
+      <Link href="/team">Team</Link>
+      {a.profile?.is_admin && <Link href="/admin/claims">Admin</Link>}
+    </div>
   );
 }
 

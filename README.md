@@ -98,3 +98,7 @@ npm run dev        # http://localhost:3000
 npm test           # scoring/matching unit tests
 npm run typecheck
 ```
+
+## Accounts and billing
+
+Sign-in, profile verification (blue and gold checks), team dashboards, the inbox and Stripe billing are built in and switch on when their keys are set. See [docs/SETUP.md](docs/SETUP.md).

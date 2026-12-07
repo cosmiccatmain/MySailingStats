@@ -130,10 +130,10 @@ export const PLANS: Record<PlanId, Plan> = {
     enterprise: true,
     perks: [
       { text: "60,000 credits / month" },
-      { text: "Roster of up to 40 sailors" },
+      { text: "Team dashboard: slowest to fastest, top picks, improving quickest" },
+      { text: "Up to 40 members, invited by email or in-app" },
+      { text: "Your club's sailors verify through you" },
       { text: "Club team scoring at every regatta" },
-      { text: "Team leaderboard and season report", soon: true },
-      { text: "5 coach seats", soon: true },
     ],
   },
   teamplus: {
@@ -147,10 +147,11 @@ export const PLANS: Record<PlanId, Plan> = {
     enterprise: true,
     perks: [
       { text: "150,000 credits / month" },
+      { text: "Team dashboard: slowest to fastest, top picks, improving quickest" },
+      { text: "Unlimited roster; invite by email or in-app" },
+      { text: "Your club's sailors verify through you" },
+      { text: "Gold checks for every verified team member" },
       { text: "Get all the kids: auto-import every sailor who races for your club", soon: true },
-      { text: "Unlimited roster" },
-      { text: "Club team scoring and rival clubs" },
-      { text: "Unlimited coach seats", soon: true },
     ],
   },
   club: {

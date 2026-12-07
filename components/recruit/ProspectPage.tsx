@@ -9,6 +9,7 @@ import { collegeClass, districtLabel } from "@/lib/recruit-shared";
 import { STAGES, addToBoard, removeFromBoard, updateBoard, useRecruit, type Stage } from "@/lib/recruit-store";
 import { hasFeature } from "@/lib/plans";
 import { useWallet } from "@/lib/wallet";
+import { VerifiedBadge, VerifyButton } from "@/components/auth/Badge";
 import { ordinal } from "@/lib/format";
 
 const LEVEL_LABEL = { national: "National", championship: "Championship", invitational: "Invitational" } as const;
@@ -83,7 +84,10 @@ export function ProspectPage({ slug }: { slug: string }) {
               .join("")}
           </span>
           <div>
-            <h1>{d.name}</h1>
+            <h1>
+              {d.name}
+              <VerifiedBadge name={d.name} size={28} />
+            </h1>
             <div className="sub">
               {d.year && <span>Class of {d.year}</span>}
               {d.school && <span>{d.school}</span>}
@@ -93,6 +97,7 @@ export function ProspectPage({ slug }: { slug: string }) {
           </div>
         </div>
         <div className="row" style={{ flexWrap: "wrap" }}>
+          <VerifyButton name={d.name} />
           <button type="button" className={`btn btn-sm ${item ? "btn-secondary" : "btn-primary"}`} onClick={toggle}>
             <Star aria-hidden /> {item ? "On your board" : "Add to board"}
           </button>

@@ -13,6 +13,7 @@ import { sailorKey } from "@/lib/rating";
 import type { BoatHit, ClubHit, RegattaHit, SailorHit, SearchResults as Results } from "@/lib/search";
 import { SEARCH_TYPES, type SearchType } from "@/lib/search-types";
 import { markPaid, spend, useWallet } from "@/lib/wallet";
+import { VerifiedBadge, VerifyButton } from "@/components/auth/Badge";
 
 type Tab = SearchType;
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -23,6 +24,8 @@ export function SearchResults() {
   const params = useSearchParams();
   const q = (params.get("q") ?? "").trim();
   const type = (SEARCH_TYPES.find(([k]) => k === params.get("type"))?.[0] ?? "all") as SearchType;
+  // Popular searches on the home page are free to open.
+  const free = params.get("via") === "popular";
   const wallet = useWallet();
   const [data, setData] = useState<Results | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "broke" | "error">("idle");
@@ -40,7 +43,7 @@ export function SearchResults() {
     } catch {
       /* storage blocked */
     }
-    if (!charged) {
+    if (!charged && !free) {
       if (!spend(CREDITS_PER_SEARCH)) {
         setState("broke");
         setData(null);
@@ -67,12 +70,21 @@ export function SearchResults() {
         if (d.best) markPaid(`sailor:${sailorKey(d.best.name)}`);
         setData(d);
         setState("idle");
+        // Count it towards "Popular searches" (not repeat views, not clicks on the list itself).
+        if (!charged && !free) {
+          const n = (d.best ? 1 : 0) + d.sailors.length + d.regattas.length + d.clubs.length + d.boats.length + d.coaches.length;
+          try {
+            navigator.sendBeacon?.("/api/searches", new Blob([JSON.stringify({ q, type, results: n })], { type: "application/json" }));
+          } catch {
+            /* best effort */
+          }
+        }
       })
       .catch((e) => live && (setError((e as Error).message), setState("error")));
     return () => {
       live = false;
     };
-  }, [q, type]);
+  }, [q, type, free]);
 
   const counts: Record<Tab, number> = {
     all: data ? (data.best ? 1 : 0) + data.sailors.length + data.regattas.length + data.clubs.length + data.boats.length + data.coaches.length : 0,
@@ -241,7 +253,10 @@ function BestMatch({ hit, q }: { hit: SailorHit; q: string }) {
               </>
             )}
           </div>
-          <h2>{hit.name}</h2>
+          <h2>
+            {hit.name}
+            <VerifiedBadge name={hit.name} size={24} />
+          </h2>
           <div className="meta">
             {(stats?.club || hit.clubs[0]) && (
               <span>
@@ -263,9 +278,12 @@ function BestMatch({ hit, q }: { hit: SailorHit; q: string }) {
             )}
           </div>
         </div>
-        <Link className="btn btn-primary btn-lg" href={href}>
-          Open full dashboard <ArrowRight aria-hidden />
-        </Link>
+        <div className="bm-actions">
+          <VerifyButton name={hit.name} />
+          <Link className="btn btn-primary btn-lg" href={href}>
+            Open full dashboard <ArrowRight aria-hidden />
+          </Link>
+        </div>
       </div>
       <div className="bm-kpis">
         <Kpi label="Regattas" loading={loading} sub={stats ? "registered on Clubspot" : undefined}>
@@ -394,6 +412,7 @@ function PersonItem({ s, coach }: { s: SailorHit; coach?: boolean }) {
       <span className="sr-main">
         <span className="sr-title-row">
           <span>{s.name}</span>
+          <VerifiedBadge name={s.name} size={17} />
         </span>
         <span className="sr-sub">
           {[s.clubs.slice(0, 2).join(", "), s.lastRegatta && `Last: ${s.lastRegatta}, ${new Date(s.lastDate).getFullYear()}`].filter(Boolean).join(" · ")}
@@ -405,12 +424,17 @@ function PersonItem({ s, coach }: { s: SailorHit; coach?: boolean }) {
       </span>
     </>
   );
-  return coach ? (
-    <div className="sr-item">{body}</div>
-  ) : (
-    <Link className="sr-item" href={`/dashboard?${new URLSearchParams({ name: s.name })}`}>
-      {body}
-    </Link>
+  return (
+    <div className="sr-row">
+      {coach ? (
+        <div className="sr-item">{body}</div>
+      ) : (
+        <Link className="sr-item" href={`/dashboard?${new URLSearchParams({ name: s.name })}`}>
+          {body}
+        </Link>
+      )}
+      <VerifyButton name={s.name} compact />
+    </div>
   );
 }
 

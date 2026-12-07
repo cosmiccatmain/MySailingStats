@@ -1,11 +1,13 @@
 "use client";
 
 import { BarChart3, Check, CheckCircle2, Gauge, Info, Minus, Sparkles } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DashboardCompare } from "./DashboardCompare";
 import { CREDITS_PER_SEARCH, FREE_CREDITS, PERSONAL_PLANS, PLANS, fmtCredits, hasFeature, type Plan, type PlanId } from "@/lib/plans";
 import { choosePlan, useWallet } from "@/lib/wallet";
+import { useAccount } from "@/lib/account";
+import { stripeBilling } from "@/lib/billing-mode";
 
 const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL || "sales@mysailingstats.com";
 
@@ -199,9 +201,23 @@ export function Pricing() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const pick = (p: Plan) => {
+  const router = useRouter();
+  const account = useAccount();
+  const pick = async (p: Plan) => {
     if (p.price == null) return setSales(true);
+    // Team plans start by creating the team, then subscribe.
+    if (p.id === "team" || p.id === "teamplus") return router.push(`/team/setup?plan=${p.id}`);
+    if (stripeBilling) {
+      if (!account.user) return router.push(`/login?${new URLSearchParams({ next: "/pricing", mode: "signup" })}`);
+      const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: p.id }) });
+      const body = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (body.url) window.location.href = body.url;
+      else setToast(body.error ?? "Couldn't start checkout.");
+      return;
+    }
     choosePlan(p.id);
+    // Record it on the account too, so paid-plan gold checks show.
+    if (account.user) void fetch("/api/billing/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: p.id }) });
     setToast(`${p.name} is active: ${fmtCredits(p.credits)} credits added. Demo mode, no payment taken.`);
   };
 
@@ -283,12 +299,23 @@ export function Pricing() {
       <div className="p-note">
         <Info aria-hidden />
         <span>
-          Billing is not connected yet. Choosing a plan activates it in this browser immediately and no card is charged. Features marked{" "}
+          {stripeBilling
+            ? "Plans are billed monthly through Stripe and can be cancelled any time from your account. "
+            : "Billing is not connected yet. Choosing a plan activates it immediately and no card is charged. "}
+          Features marked{" "}
           <span className="p-soon" style={{ marginLeft: 0 }}>Soon</span> are in development. New accounts start with {FREE_CREDITS} free credits.
           {wallet.plan !== "free" && (
             <>
               {" "}
-              <button type="button" className="link" onClick={() => (choosePlan("free"), setToast("Switched back to the Free plan."))}>
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  choosePlan("free");
+                  if (account.user && !stripeBilling) void fetch("/api/billing/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: "free" }) });
+                  setToast("Switched back to the Free plan.");
+                }}
+              >
                 Switch back to Free
               </button>
             </>

@@ -69,6 +69,12 @@ function subscribe(cb: () => void) {
   };
 }
 
+/** Re-read the wallet after it was replaced from another source (account sync). */
+export function reloadWallet() {
+  cached = read();
+  window.dispatchEvent(new Event(EVENT));
+}
+
 export function useWallet(): Wallet {
   return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
 }
