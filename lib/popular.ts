@@ -17,15 +17,16 @@ export type PopularItem = {
   searches?: number;
 };
 
-type EventSeed = { q: string; label: string; must: RegExp; not?: RegExp; prefer?: RegExp };
+/** weight: how big the event is. A bigger event stays on the list longer after it ends. */
+type EventSeed = { q: string; label: string; must: RegExp; not?: RegExp; prefer?: RegExp; weight?: number };
 
 /** Marquee US junior events. Each resolves to its current edition on Clubspot. */
 export const EVENTS: EventSeed[] = [
-  { q: "Optimist US National Championship", label: "Optimist Nationals", must: /optimist.*national championship/i, not: /girls|team race|hong kong|hkoda|canad|coach/i },
-  { q: "Optimist Girls National Championship", label: "Opti Girls Nationals", must: /optimist.*girls.*national/i, not: /coach/i },
-  { q: "Optimist Team Trials", label: "Optimist Team Trials", must: /optimist team trials/i, not: /interest|registration|cancel/i },
-  { q: "Orange Bowl", label: "Orange Bowl", must: /orange bowl/i, not: /training|sign-?up|selectivo|test event|modificado/i, prefer: /open orange bowl/i },
-  { q: "Optimist Midwinter", label: "Optimist Midwinters", must: /optimist.*midwinter/i, not: /coach|clinic/i },
+  { q: "Optimist US National Championship", label: "Optimist Nationals", must: /optimist.*national championship/i, not: /girls|team race|hong kong|hkoda|canad|coach/i, weight: 4 },
+  { q: "Optimist Girls National Championship", label: "Opti Girls Nationals", must: /optimist.*girls.*national/i, not: /coach/i, weight: 2 },
+  { q: "Optimist Team Trials", label: "Optimist Team Trials", must: /optimist team trials/i, not: /interest|registration|cancel/i, weight: 3 },
+  { q: "Orange Bowl", label: "Orange Bowl", must: /orange bowl/i, not: /training|sign-?up|selectivo|test event|modificado/i, prefer: /open orange bowl/i, weight: 2 },
+  { q: "Optimist Midwinter", label: "Optimist Midwinters", must: /optimist.*midwinter/i, not: /coach|clinic/i, weight: 2 },
   { q: "Optimist Team Race National Championship", label: "Opti Team Race Nationals", must: /optimist team race national/i },
   { q: "Sunshine State Championship", label: "Sunshine State", must: /sunshine state/i, not: /coach/i },
   { q: "Optimist New England Championship", label: "Opti New Englands", must: /optimist.*new england/i, not: /coach/i },
@@ -87,7 +88,7 @@ async function eventItems(now: number): Promise<(PopularItem & { distance: numbe
             href: e.hit.url,
             kind: "Regatta" as const,
             detail: e.when === "upcoming" ? `Starts ${fmt(e.hit.date!)}` : `Results · ${fmt(e.hit.date!)}`,
-            distance: e.distance,
+            distance: e.distance / (seed.weight ?? 1),
           };
         }),
         8000,
