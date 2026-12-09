@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: { default: `${BRAND} — every regatta, every race`, template: `%s · ${BRAND}` },
   applicationName: BRAND,
   openGraph: { siteName: BRAND, type: "website", url: SITE_URL },
+  twitter: { card: "summary_large_image" },
   description:
     "Search regattas, sailors, boats, coaches and clubs. Results from Clubspot and Regatta Network, with ratings, head-to-head records and club team results.",
 };
