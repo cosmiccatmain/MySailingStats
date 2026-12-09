@@ -168,8 +168,8 @@ export default async function Home() {
             </p>
           </div>
           <div className="coach-cta">
-            <Link className="btn btn-primary btn-lg" href="/team/setup">
-              Set up your team
+            <Link className="btn btn-primary btn-lg" href="/coaches">
+              See how it works
             </Link>
             <Link className="btn btn-ghost btn-lg" href="/pricing?for=enterprise">
               Team plans

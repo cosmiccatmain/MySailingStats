@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { SearchLevel } from "./SearchLevel";
 import { Select } from "@/components/ui/Select";
 import { useSearchPref } from "@/lib/search-pref";
-import { assess } from "@/lib/search-levels";
 import { SEARCH_TYPES, type SearchType } from "@/lib/search-types";
 
 type Recognition = {
@@ -80,12 +79,8 @@ export function SearchBox(props: { initialQuery?: string; initialType?: SearchTy
     </div>
   );
 
-  // Storm lights the bar up in rainbow colours; Fast in yellow, orange and red.
-  const level = pref.level === "auto" ? assess(q, type).level : pref.level;
-  const glow = pref.fast ? " glow glow-fast" : level === "storm" ? " glow glow-storm" : "";
-
   return (
-    <div className={`search${props.compact ? " compact" : ""}${glow}`}>
+    <div className={`search${props.compact ? " compact" : ""}`}>
       <form
         className="search-pill"
         role="search"

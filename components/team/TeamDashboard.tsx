@@ -31,7 +31,8 @@ export function TeamDashboard() {
   const [orgId, setOrgId] = useState<string | null>(params.get("org"));
 
   useEffect(() => {
-    if (account.ready && !account.user && supabaseReady) router.replace("/login?next=/team");
+    // No account, or no team yet: the coaches page explains it all and leads into setup.
+    if (account.ready && !account.user) router.replace("/coaches");
     const sb = supabase();
     if (!sb || !account.user) return;
     void sb
@@ -45,6 +46,10 @@ export function TeamDashboard() {
         setOrgId((cur) => cur ?? list[0]?.id ?? null);
       });
   }, [account.ready, account.user, router]);
+  // Signed in but not on a team yet: the coaches page.
+  useEffect(() => {
+    if (orgs && !orgs.length) router.replace("/coaches");
+  }, [orgs, router]);
 
   if (!supabaseReady)
     return (

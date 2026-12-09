@@ -127,6 +127,10 @@ export function SiteHeader({ variant = "bar" }: { variant?: "bar" | "shell" }) {
                   <b>Personal plans</b>
                   <small>Boater, Parent, Platinum</small>
                 </Link>
+                <Link className="mp-link" href="/coaches" role="menuitem">
+                  <b>For coaches</b>
+                  <small>Team rankings, top picks, roster: try the demos</small>
+                </Link>
                 <Link className="mp-link" href="/pricing?for=enterprise" role="menuitem">
                   <b>Coaches and teams</b>
                   <small>Coach, Team, TeamPlus, Club</small>
@@ -200,7 +204,7 @@ export function SiteFooter() {
           <nav>
             <Link href="/">Search</Link>
             <Link href="/dashboard">My dashboard</Link>
-            <Link href="/team">Team dashboard</Link>
+            <Link href="/coaches">For coaches</Link>
           </nav>
         </div>
         <div>
