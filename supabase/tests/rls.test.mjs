@@ -163,6 +163,8 @@ await expectErr('inbox items cannot be rewritten', () => as(D, 'authenticated', 
 // search events
 await expectErr('signed-in users cannot read admin password tries', () => as(A, 'authenticated', `select * from public.admin_unlock_attempts`));
 await expectErr('signed-in users cannot add admin password tries', () => as(A, 'authenticated', `insert into public.admin_unlock_attempts (user_id, ok) values ($1, true)`, [A]));
+await expectErr('signed-in users cannot read billing settings', () => as(A, 'authenticated', `select * from public.billing_settings`));
+await expectErr('users cannot give themselves a promo code', () => as(A, 'authenticated', `update public.profiles set promo_code='adminunlock' where id=$1`, [A]));
 await expectErr('anon cannot read search log', () => as(null, 'anon', `select * from public.search_events`));
 await expectErr('anon cannot call popular_searches', () => as(null, 'anon', `select * from public.popular_searches()`));
 for (const [q, n] of [['Orange Bowl', 4], ['orange  bowl', 1], ['Margot McGeagh', 1], ['22179', 3]]) for (let i = 0; i < n; i++) await db.query(`insert into public.search_events (q, q_norm, kind, results) values ($1, lower(regexp_replace($1,'\\s+',' ','g')), 'all', 5)`, [q]);

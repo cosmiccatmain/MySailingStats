@@ -1,13 +1,14 @@
 "use client";
 
-import { BarChart3, Check, CheckCircle2, Gauge, Info, Minus, Sparkles } from "lucide-react";
+import { BarChart3, Check, CheckCircle2, Gauge, Info, Minus, Sparkles, Ticket } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DashboardCompare } from "./DashboardCompare";
 import { CREDITS_PER_SEARCH, FREE_CREDITS, PERSONAL_PLANS, PLANS, fmtCredits, hasFeature, type Plan, type PlanId } from "@/lib/plans";
 import { choosePlan, useWallet } from "@/lib/wallet";
 import { LEVELS } from "@/lib/search-levels";
-import { useAccount } from "@/lib/account";
+import { refreshProfile, useAccount } from "@/lib/account";
+import { setAppliedPromo, useAppliedPromo } from "@/lib/promo-client";
 import { stripeBilling } from "@/lib/billing-mode";
 
 const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL || "sales@sailingstats.com";
@@ -28,7 +29,7 @@ function Slider<T extends string>({ value, options, onChange, small, label }: { 
   );
 }
 
-function PlanCard({ plan, current, onChoose, top }: { plan: Plan; current: boolean; onChoose: (p: Plan) => void; top?: React.ReactNode }) {
+function PlanCard({ plan, current, onChoose, top, free }: { plan: Plan; current: boolean; onChoose: (p: Plan) => void; top?: React.ReactNode; free?: boolean }) {
   const perSearch = Number.isFinite(plan.credits) ? Math.floor(plan.credits / CREDITS_PER_SEARCH) : null; // standard (Gust) searches
   const plus = plan.features.includes("dashboardPlus");
   return (
@@ -41,6 +42,11 @@ function PlanCard({ plan, current, onChoose, top }: { plan: Plan; current: boole
       {top}
       {plan.price == null ? (
         <div className="p-price talk">Custom pricing</div>
+      ) : free && plan.price > 0 ? (
+        <div className="p-price">
+          Free <s className="p-was">${plan.price % 1 ? plan.price.toFixed(2) : plan.price}</s>
+          <small> with your promo code</small>
+        </div>
       ) : (
         <div className="p-price">
           ${plan.price % 1 ? plan.price.toFixed(2) : plan.price}
@@ -75,7 +81,7 @@ function PlanCard({ plan, current, onChoose, top }: { plan: Plan; current: boole
         </button>
       ) : (
         <button type="button" className={`btn btn-block btn-lg ${current ? "btn-secondary" : "btn-primary"}`} disabled={current} onClick={() => onChoose(plan)}>
-          {current ? "Your current plan" : `Choose ${plan.name}`}
+          {current ? "Your current plan" : free ? `Get ${plan.name} free` : `Choose ${plan.name}`}
         </button>
       )}
     </div>
@@ -185,6 +191,60 @@ function CompareTable({ ids }: { ids: PlanId[] }) {
   );
 }
 
+/** "Have a promo code?": checks the code with the server, then every plan shows as free. */
+function PromoBox({ signedIn, applied, onToast }: { signedIn: boolean; applied: string; onToast: (m: string) => void }) {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const [open, setOpen] = useState(!!sp.get("promo"));
+  const [code, setCode] = useState(sp.get("promo") ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (applied)
+    return (
+      <div className="p-promo on">
+        <Ticket aria-hidden />
+        <span>
+          Promo code <b>{applied.toUpperCase()}</b> applied: every plan is free.
+        </span>
+        <button type="button" className="link" onClick={() => setAppliedPromo(null)}>
+          Remove
+        </button>
+      </div>
+    );
+  if (!open)
+    return (
+      <div className="p-promo">
+        <button type="button" className="link" onClick={() => setOpen(true)}>
+          <Ticket aria-hidden /> Have a promo code?
+        </button>
+      </div>
+    );
+  const apply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const c = code.trim();
+    if (!c) return;
+    if (!signedIn) return router.push(`/login?${new URLSearchParams({ next: `/pricing?promo=${encodeURIComponent(c)}`, mode: "signup" })}`);
+    setBusy(true);
+    setErr("");
+    const r = await fetch("/api/billing/promo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: c }) });
+    const body = (await r.json().catch(() => ({}))) as { error?: string };
+    setBusy(false);
+    if (!r.ok) return setErr(body.error ?? "That promo code isn't valid.");
+    setAppliedPromo(c);
+    onToast("Promo code applied: pick any plan, it's free.");
+  };
+  return (
+    <form className="p-promo form" onSubmit={apply}>
+      <Ticket aria-hidden />
+      <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Promo code" aria-label="Promo code" autoFocus autoCapitalize="characters" spellCheck={false} />
+      <button type="submit" className="btn btn-secondary btn-sm" disabled={busy || !code.trim()}>
+        {busy ? "Checking…" : signedIn ? "Apply" : "Sign in to apply"}
+      </button>
+      {err && <span className="p-promo-err">{err}</span>}
+    </form>
+  );
+}
+
 export function Pricing() {
   const sp = useSearchParams();
   const wallet = useWallet();
@@ -202,10 +262,20 @@ export function Pricing() {
 
   const router = useRouter();
   const account = useAccount();
+  const promo = useAppliedPromo();
   const pick = async (p: Plan) => {
     if (p.price == null) return setSales(true);
-    // Team plans start by creating the team, then subscribe.
+    // Team plans start by creating the team, then subscribe (the promo code goes along).
     if (p.id === "team" || p.id === "teamplus") return router.push(`/team/setup?plan=${p.id}`);
+    if (promo && p.price > 0) {
+      if (!account.user) return router.push(`/login?${new URLSearchParams({ next: "/pricing", mode: "signup" })}`);
+      const r = await fetch("/api/billing/promo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: promo, plan: p.id }) });
+      const body = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!r.ok) return setToast(body.error ?? "Couldn't use the promo code.");
+      choosePlan(p.id);
+      await refreshProfile();
+      return setToast(`${p.name} is on, free with your promo code: ${fmtCredits(p.credits)} credits a month.`);
+    }
     if (stripeBilling) {
       if (!account.user) return router.push(`/login?${new URLSearchParams({ next: "/pricing", mode: "signup" })}`);
       const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: p.id }) });
@@ -253,14 +323,15 @@ export function Pricing() {
 
       <div key={mode} className="p-grid fx-stagger">
         {mode === "personal"
-          ? PERSONAL_PLANS.map((id) => <PlanCard key={id} plan={PLANS[id]} current={cur(id)} onChoose={pick} />)
+          ? PERSONAL_PLANS.map((id) => <PlanCard key={id} plan={PLANS[id]} current={cur(id)} onChoose={pick} free={!!promo} />)
           : [
-              <PlanCard key="coach" plan={PLANS.coach} current={cur("coach")} onChoose={pick} />,
+              <PlanCard key="coach" plan={PLANS.coach} current={cur("coach")} onChoose={pick} free={!!promo} />,
               <PlanCard
                 key="team"
                 plan={PLANS[teamTier]}
                 current={cur(teamTier)}
                 onChoose={pick}
+                free={!!promo}
                 top={
                   <Slider
                     small
@@ -278,6 +349,8 @@ export function Pricing() {
             ]}
       </div>
 
+      <PromoBox signedIn={!!account.user} applied={promo} onToast={setToast} />
+
       <div className="p-note">
         <Info aria-hidden />
         <span>
@@ -286,7 +359,7 @@ export function Pricing() {
             : "Billing is not connected yet. Choosing a plan activates it immediately and no card is charged. "}
           Features marked{" "}
           <span className="p-soon" style={{ marginLeft: 0 }}>Soon</span> are in development. New accounts start with {FREE_CREDITS} free credits.
-          {wallet.plan !== "free" && (
+          {wallet.plan !== "free" && !stripeBilling && (
             <>
               {" "}
               <button

@@ -1,9 +1,10 @@
 import { customerFor } from "@/lib/billing";
 import { clubKey } from "@/lib/clubs";
+import { checkPromo } from "@/lib/promo-server";
 import { priceFor, siteUrl, stripe } from "@/lib/stripe";
 import { currentUser, supabaseAdmin } from "@/lib/supabase/server";
 
-type Body = { name?: string; clubspotClubId?: string; plan?: "team" | "teamplus"; orgId?: string; role?: string; note?: string };
+type Body = { name?: string; clubspotClubId?: string; plan?: "team" | "teamplus"; orgId?: string; role?: string; note?: string; promo?: string };
 
 // POST /api/team/org {name, clubspotClubId, plan}: start a team for a club.
 // With Stripe, returns a checkout link; in demo billing the team is active at once.
@@ -22,20 +23,38 @@ export async function POST(req: Request) {
   const { data: live } = await svc.from("orgs").select("id, name").eq("club_key", key).in("subscription_status", ["active", "past_due"]).maybeSingle();
   if (live) return Response.json({ error: `${live.name} already has a team subscription. Ask its admins to invite you, or verify your profile with that team.` }, { status: 409 });
 
-  const s = stripe();
-  const price = priceFor(plan);
-  if (s && !price) return Response.json({ error: "This plan isn't available to buy online yet." }, { status: 503 });
+  // A promo code makes the team free: no checkout.
+  let promo: string | null = null;
+  if (b.promo) {
+    const check = await checkPromo(svc, user.id, req, b.promo);
+    if ("error" in check) return Response.json({ error: check.error }, { status: check.status });
+    promo = check.code;
+  }
+  const s = promo ? null : stripe();
+  const price = s ? await priceFor(plan).catch(() => null) : null;
+  if (s && !price) return Response.json({ error: "This plan isn't available to buy online yet. Try again in a minute." }, { status: 503 });
   const { data: org, error } = await svc
     .from("orgs")
-    .insert({ name, club_key: key, clubspot_club_id: clubspot, plan, subscription_status: s ? "incomplete" : "active", created_by: user.id })
+    .insert({
+      name,
+      club_key: key,
+      clubspot_club_id: clubspot,
+      plan,
+      subscription_status: s ? "incomplete" : "active",
+      created_by: user.id,
+      ...(promo ? { promo_code: promo } : {}),
+    })
     .select("id")
     .single();
   if (error || !org) return Response.json({ error: error?.message ?? "Couldn't create the team." }, { status: 500 });
   await svc.from("org_members").insert({ org_id: org.id, user_id: user.id, email: user.email, role: "admin", status: "active" });
 
   if (!s) {
-    // Demo billing: the plan is on immediately.
-    await svc.from("profiles").update({ plan, plan_renews_at: new Date(Date.now() + 30 * 864e5).toISOString() }).eq("id", user.id);
+    // Free with a promo code (no end date), or demo billing: the plan is on immediately.
+    await svc
+      .from("profiles")
+      .update(promo ? { plan, plan_renews_at: null, promo_code: promo } : { plan, plan_renews_at: new Date(Date.now() + 30 * 864e5).toISOString() })
+      .eq("id", user.id);
     return Response.json({ orgId: org.id, checkoutUrl: null });
   }
   const base = siteUrl(req);

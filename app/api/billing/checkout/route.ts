@@ -12,8 +12,10 @@ export async function POST(req: Request) {
   const { user } = await currentUser();
   if (!user) return Response.json({ error: "Sign in to subscribe." }, { status: 401 });
   const { plan } = (await req.json().catch(() => ({}))) as { plan?: PlanId };
-  const price = plan && plan in PLANS && plan !== "team" && plan !== "teamplus" ? priceFor(plan) : null;
-  if (!plan || !price) return Response.json({ error: "That plan isn't available to buy online." }, { status: 400 });
+  const buyable = !!plan && plan in PLANS && !["free", "club", "team", "teamplus"].includes(plan);
+  if (!buyable) return Response.json({ error: "That plan isn't available to buy online." }, { status: 400 });
+  const price = await priceFor(plan!).catch(() => null);
+  if (!price) return Response.json({ error: "Billing is still being set up. Try again in a minute." }, { status: 503 });
   const base = siteUrl(req);
   const session = await s.checkout.sessions.create({
     mode: "subscription",

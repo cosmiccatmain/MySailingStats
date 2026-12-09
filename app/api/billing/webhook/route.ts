@@ -1,14 +1,15 @@
 import type Stripe from "stripe";
-import { statusOf, stripe } from "@/lib/stripe";
+import { statusOf, stripe, webhookSecret } from "@/lib/stripe";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 // POST /api/billing/webhook: Stripe tells us about payments and plan changes.
-// Point a Stripe webhook here with these events: checkout.session.completed,
+// The production build registers this endpoint with Stripe and saves its signing
+// secret (scripts/stripe-setup.mjs). Events: checkout.session.completed,
 // customer.subscription.updated, customer.subscription.deleted.
 export async function POST(req: Request) {
   const s = stripe();
   const svc = supabaseAdmin();
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  const secret = await webhookSecret();
   if (!s || !svc || !secret) return new Response("Billing isn't configured", { status: 503 });
   let event: Stripe.Event;
   try {

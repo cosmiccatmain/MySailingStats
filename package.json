@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/migrate.mjs && node scripts/fetch-photos.mjs && next build",
+    "build": "node scripts/migrate.mjs && node scripts/stripe-setup.mjs && node scripts/fetch-photos.mjs && next build",
     "db:migrate": "node scripts/migrate.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",

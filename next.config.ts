@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Real billing switches on by itself once a Stripe key is added (NEXT_PUBLIC_BILLING can still force it).
+  env: { NEXT_PUBLIC_BILLING: process.env.NEXT_PUBLIC_BILLING || (process.env.STRIPE_SECRET_KEY ? "stripe" : "demo") },
   async redirects() {
     // Links shared before the dashboard moved: /?name=First+Last
     return [

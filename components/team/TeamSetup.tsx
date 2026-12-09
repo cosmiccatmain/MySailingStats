@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Check, Mail, Search, Users } from "lucide-react";
+import { BadgeCheck, Check, Mail, Search, Ticket, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,6 +9,8 @@ import { PLANS } from "@/lib/plans";
 import type { ClubHit } from "@/lib/search";
 import { supabaseReady } from "@/lib/supabase/config";
 import { choosePlan } from "@/lib/wallet";
+import { setAppliedPromo, useAppliedPromo } from "@/lib/promo-client";
+import { stripeBilling } from "@/lib/billing-mode";
 import { Select } from "@/components/ui/Select";
 
 type Step = "club" | "subscribe" | "verify" | "invite" | "done";
@@ -44,6 +46,9 @@ export function TeamSetup() {
   const [club, setClub] = useState<{ name: string; id: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const applied = useAppliedPromo();
+  const [promo, setPromo] = useState("");
+  useEffect(() => setPromo((p) => p || applied), [applied]);
 
   const go = (s: Step, org = orgId) => {
     setStep(s);
@@ -94,11 +99,12 @@ export function TeamSetup() {
     const r = await fetch("/api/team/org", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: club.name, clubspotClubId: club.id, plan }),
+      body: JSON.stringify({ name: club.name, clubspotClubId: club.id, plan, ...(promo.trim() ? { promo: promo.trim() } : {}) }),
     });
     const body = (await r.json().catch(() => ({}))) as { orgId?: string; checkoutUrl?: string | null; error?: string };
     setBusy(false);
     if (!r.ok || !body.orgId) return setError(body.error ?? "Couldn't create the team.");
+    if (promo.trim()) setAppliedPromo(promo.trim());
     setOrgId(body.orgId);
     if (body.checkoutUrl) {
       window.location.href = body.checkoutUrl;
@@ -138,10 +144,16 @@ export function TeamSetup() {
               </button>
             ))}
           </div>
+          <label className="ts-promo">
+            <span>
+              <Ticket aria-hidden /> Promo code <small className="muted">(optional)</small>
+            </span>
+            <input value={promo} onChange={(e) => setPromo(e.target.value)} placeholder="Promo code" autoCapitalize="characters" spellCheck={false} />
+          </label>
           {error && <p className="auth-error">{error}</p>}
           <div className="row" style={{ gap: 10 }}>
             <button type="button" className="btn btn-primary btn-lg" disabled={busy || !club} onClick={subscribe}>
-              {busy ? "One moment…" : `Subscribe to ${PLANS[plan].name}`}
+              {busy ? "One moment…" : promo.trim() ? `Start ${PLANS[plan].name} free` : stripeBilling ? `Subscribe to ${PLANS[plan].name}` : `Start ${PLANS[plan].name}`}
             </button>
             <button type="button" className="btn btn-ghost btn-lg" onClick={() => go("club")}>
               Change club
@@ -222,6 +234,9 @@ function VerifyStep({ orgId, onDone }: { orgId: string; onDone: () => void }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const applied = useAppliedPromo();
+  const [promo, setPromo] = useState("");
+  useEffect(() => setPromo((p) => p || applied), [applied]);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -269,6 +284,9 @@ export function InviteStep({ orgId, onDone, compact }: { orgId: string; onDone?:
   const [role, setRole] = useState<"sailor" | "parent" | "coach" | "admin">("sailor");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const applied = useAppliedPromo();
+  const [promo, setPromo] = useState("");
+  useEffect(() => setPromo((p) => p || applied), [applied]);
   const [results, setResults] = useState<{ email?: string; name?: string; result: string }[] | null>(null);
   const invites = parseInvites(emails);
   const nameList = names.split(/\n+/).map((n) => n.trim()).filter(Boolean);

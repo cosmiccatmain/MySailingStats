@@ -31,3 +31,11 @@ test("a picked level is used as is", () => {
   assert.equal(resolveLevel("breeze", "周艾希"), "breeze");
   assert.equal(resolveLevel("auto", "周艾希"), "storm");
 });
+
+test("club searches use the words Clubspot indexes", async () => {
+  const { clubSearchWords } = await import("./search");
+  assert.deepEqual(clubSearchWords("Annapolis Yacht Club"), ["annapolis"]);
+  assert.deepEqual(clubSearchWords("California YC"), ["california"]);
+  assert.deepEqual(clubSearchWords("St. Francis Yacht Club"), ["st", "francis"]);
+  assert.deepEqual(clubSearchWords("Yacht Club"), []);
+});

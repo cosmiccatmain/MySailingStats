@@ -60,26 +60,28 @@ Google Cloud OAuth client), then set `NEXT_PUBLIC_AUTH_GOOGLE=1` in Vercel.
 
 ## 2. Stripe (real billing)
 
-1. In Stripe, create a **Product** for each plan with a **monthly recurring
-   price**: Boater $7.99, Parent $14.99, Platinum $39.99, Coach $59, Team $149,
-   TeamPlus $299.
-2. **Developers → Webhooks → Add endpoint**:
-   `https://www.sailingstats.com/api/billing/webhook` with events
-   `checkout.session.completed`, `customer.subscription.updated`,
-   `customer.subscription.deleted`. Copy its signing secret.
-3. **Settings → Billing → Customer portal**: turn it on (lets people change card,
-   switch plan or cancel).
-4. Add to Vercel and redeploy:
+1. In Stripe: **Developers → API keys → Secret key** (start with the test key,
+   `sk_test_…`). When Stripe asks how you'll use it, pick "Building your own
+   integration".
+2. In Vercel → sailingstats.com → Settings → Environment Variables, add
+   `STRIPE_SECRET_KEY` (mark it Sensitive), then redeploy.
 
-   | Name | Value |
-   |---|---|
-   | `STRIPE_SECRET_KEY` | `sk_live_…` (or `sk_test_…` to try it first) |
-   | `STRIPE_WEBHOOK_SECRET` | `whsec_…` |
-   | `STRIPE_PRICE_BOATER` … `STRIPE_PRICE_TEAMPLUS` | each plan's `price_…` id (see `.env.example`) |
-   | `NEXT_PUBLIC_BILLING` | `stripe` |
+That's all. Each production deploy then:
+- creates a product and monthly price for every plan in Stripe (once),
+- registers the webhook `https://www.sailingstats.com/api/billing/webhook` and
+  saves its signing secret in the database,
+- sets up the billing portal (change card, invoices, cancel),
+- switches the site from demo billing to Stripe Checkout.
 
-Supabase must be on first: checkout needs an account to attach the plan to.
-Start with test keys and a test card (4242 4242 4242 4242) before going live.
+The build log shows `[stripe] Set up (test mode): …` the first time and
+`[stripe] Up to date` after. Try it with the test card 4242 4242 4242 4242, then
+swap in the live key (`sk_live_…`) and redeploy: live mode is set up separately.
+
+### Promo codes
+`PROMO_CODES` in Vercel (comma-separated, case doesn't matter) lists codes that
+make any plan free with no end date: on the pricing page ("Have a promo code?")
+and in team setup. Ten wrong tries lock an account out for 15 minutes. Remove a
+code from the list to stop new uses; accounts already on it keep their plan.
 
 ## Search levels and credits
 

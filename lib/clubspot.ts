@@ -226,12 +226,13 @@ export async function clubInfo(id: string): Promise<ClubInfo | null> {
   type Row = { objectId: string; name?: string; city?: string; state?: string; country?: string; subdomain?: string; customDomain?: string };
   type RegRow = { objectId: string; name?: string; startDate?: { iso: string } };
   const [club, regs] = await Promise.all([
-    parse<{ results?: Row[] }>("classes/clubs", {
-      _method: "GET",
-      where: { objectId: id },
-      keys: "name,city,state,country,subdomain,customDomain",
-      limit: 1,
-    }),
+    // Clubspot only allows fetching a club by id now (searching clubs is denied).
+    /^[A-Za-z0-9]{5,24}$/.test(id)
+      ? parse<Row>(`classes/clubs/${id}`, { _method: "GET", keys: "name,city,state,country,subdomain,customDomain" }).then(
+          (row) => ({ results: row?.objectId ? [row] : [] }),
+          () => ({ results: [] as Row[] }),
+        )
+      : Promise.resolve({ results: [] as Row[] }),
     parse<{ results?: RegRow[] }>("classes/regattas", {
       _method: "GET",
       where: { clubObject: { __type: "Pointer", className: "clubs", objectId: id }, archived: { $ne: true } },

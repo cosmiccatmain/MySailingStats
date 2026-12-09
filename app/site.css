@@ -689,3 +689,18 @@ td:not(.num) > .tm-meter { margin: 0; width: 100%; max-width: 140px; }
 .sr-level .up { color: var(--good); font-weight: 600; }
 .aka { font-size: 13.5px; color: var(--text-muted); }
 .aka b { font-weight: 600; color: var(--text-secondary); }
+
+/* ---------- Promo codes ---------- */
+.p-promo { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 26px auto 0; font-size: 15px; color: var(--text-secondary); }
+.p-promo svg { width: 17px; height: 17px; flex-shrink: 0; }
+.p-promo .link { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; }
+.p-promo.on { width: fit-content; padding: 10px 16px; border-radius: 999px; background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--text-primary); }
+.p-promo.on svg { color: var(--good); }
+.p-promo.form input { width: 220px; max-width: 60vw; padding: 8px 14px; border-radius: 999px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; }
+.p-promo.form input::placeholder { text-transform: none; letter-spacing: 0; }
+.p-promo-err { flex-basis: 100%; text-align: center; color: var(--bad); font-size: 14px; font-weight: 600; }
+.p-was { font-size: 0.5em; font-weight: 600; color: var(--text-muted); margin-left: 6px; }
+.ts-promo { max-width: 320px; }
+.ts-promo > span { display: inline-flex; align-items: center; gap: 6px; }
+.ts-promo svg { width: 15px; height: 15px; }
+.ts-promo input { text-transform: uppercase; letter-spacing: 0.04em; }
