@@ -8,7 +8,7 @@ without them (demo billing, no sign-in).
 
 1. **Connect Supabase to Vercel.** In Supabase: **Project Settings → Integrations
    → Vercel → Add new project connection**, then pick your Supabase project and
-   the Vercel project **mysailingstats**. That copies the database address and
+   the Vercel project **sailingstats.com**. That copies the database address and
    keys into Vercel (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
    `SUPABASE_SERVICE_ROLE_KEY`, `POSTGRES_URL_NON_POOLING`, …).
 
@@ -23,7 +23,7 @@ without them (demo billing, no sign-in).
 
    Without this, confirmation emails link to the wrong place.
 
-3. **Make yourself an admin.** In Vercel → mysailingstats → Settings →
+3. **Make yourself an admin.** In Vercel → sailingstats.com → Settings →
    Environment Variables, add `ADMIN_EMAILS` = your email (comma-separate several).
    Admins review verification requests and teams at `/admin/claims`.
 
