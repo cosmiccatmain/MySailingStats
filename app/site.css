@@ -93,9 +93,9 @@
 .photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 0.08), transparent 30%); pointer-events: none; }
 
 /* Search pill */
-.search { position: relative; width: 100%; }
+.search { position: relative; width: 100%; isolation: isolate; }
 .search-pill {
-  display: flex; align-items: center; gap: 6px; background: var(--surface-1); border-radius: 999px; padding: 9px 9px 9px 30px;
+  position: relative; display: flex; align-items: center; gap: 6px; background: var(--surface-1); border-radius: 999px; padding: 9px 9px 9px 30px;
   box-shadow: 0 14px 40px rgb(12 26 46 / 0.16), 0 0 0 1px rgb(12 26 46 / 0.05); transition: box-shadow 0.2s;
 }
 .search-pill:focus-within { box-shadow: 0 14px 40px rgb(12 26 46 / 0.16), 0 0 0 3px var(--focus); }
@@ -713,3 +713,41 @@ td:not(.num) > .tm-meter { margin: 0; width: 100%; max-width: 140px; }
 .grant-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
 .grant-list li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .card-head .h-ico { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; color: var(--link); }
+
+/* ---------- Search bar glow (Storm: rainbow, Fast: fire), like Siri's edge light ---------- */
+@property --glow-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.search-pill::before, .search-pill::after {
+  content: ""; position: absolute; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: conic-gradient(from var(--glow-angle), var(--glow, transparent, transparent));
+  transition: opacity 0.4s var(--ease);
+}
+/* A crisp ring hugging the bar... */
+.search-pill::before {
+  inset: -3px; padding: 3px; z-index: 1;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+/* ...and a soft halo behind it. */
+.search-pill::after { inset: -6px; z-index: -1; filter: blur(18px); }
+.search.glow .search-pill::before { opacity: 1; animation: glow-spin var(--glow-speed, 3.4s) linear infinite; }
+.search.glow .search-pill::after { opacity: 0.75; animation: glow-spin var(--glow-speed, 3.4s) linear infinite, glow-breathe 2.6s ease-in-out infinite alternate; }
+.search.glow .search-pill, .search.glow .search-pill:focus-within { box-shadow: 0 14px 40px rgb(12 26 46 / 0.14); }
+.search.glow-storm { --glow: #ff375f, #ff9f0a, #ffd60a, #30d158, #40c8e0, #0a84ff, #5e5ce6, #bf5af2, #ff375f; }
+.search.glow-fast { --glow: #ffd60a, #ff9f0a, #ff453a, #ff6b00, #ffb800, #ff453a, #ffd60a; --glow-speed: 1.8s; }
+@keyframes glow-spin { to { --glow-angle: 360deg; } }
+@keyframes glow-breathe { from { opacity: 0.45; } to { opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) {
+  .search.glow .search-pill::before, .search.glow .search-pill::after { animation: none; }
+}
+
+/* ---------- The deal: Platinum free for 3 days ---------- */
+.deal {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; margin: 28px auto 0; max-width: 860px;
+  padding: 14px 18px; border-radius: 16px; font-size: 15px; color: var(--text-secondary);
+  background: linear-gradient(100deg, color-mix(in srgb, #bf5af2 12%, var(--surface-1)), color-mix(in srgb, #0a84ff 10%, var(--surface-1)));
+  border: 1px solid color-mix(in srgb, #5e5ce6 25%, var(--border));
+}
+.deal > svg { width: 20px; height: 20px; color: #7d5af2; flex-shrink: 0; }
+.deal b { color: var(--text-primary); }
+.deal span { flex: 1 1 320px; }
+.deal.on { background: color-mix(in srgb, var(--good) 10%, var(--surface-1)); border-color: color-mix(in srgb, var(--good) 30%, var(--border)); }
+.deal.on > svg { color: var(--good); }

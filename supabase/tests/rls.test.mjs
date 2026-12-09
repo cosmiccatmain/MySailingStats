@@ -83,6 +83,15 @@ pub.rows[0]?.display_name === 'Margot McGeagh' && pub.rows[0].sail_number === '2
 await db.query(`update public.profiles set plan='parent' where id=$1`, [A]);
 const gold = await as(null, 'anon', `select gold from public.sailor_badges`);
 gold.rows[0].gold === true ? ok('paid plan turns the check gold') : bad('gold');
+await db.query(`update public.profiles set plan='platinum', trial_ends_at=now() + interval '3 days' where id=$1`, [A]);
+const tOn = await as(null, 'anon', `select gold from public.sailor_badges`);
+await db.query(`update public.profiles set trial_ends_at=now() - interval '1 minute' where id=$1`, [A]);
+const tOff = await as(null, 'anon', `select gold from public.sailor_badges`);
+tOn.rows[0].gold === true && tOff.rows[0].gold === false ? ok('a Platinum trial is gold only until it ends') : bad('trial gold ' + JSON.stringify([tOn.rows, tOff.rows]));
+await db.query(`update public.profiles set plan='parent' where id=$1`, [A]);
+const cleared = await db.query(`select trial_ends_at from public.profiles where id=$1`, [A]);
+cleared.rows[0].trial_ends_at === null ? ok('choosing another plan ends the trial') : bad('trial not cleared');
+await expectErr('users cannot start their own trial', () => as(A, 'authenticated', `update public.profiles set trial_ends_at=now() + interval '30 days' where id=$1`, [A]));
 await expectErr('users cannot give themselves a paid plan', () => as(A, 'authenticated', `update public.profiles set plan='platinum' where id=$1`, [A]));
 const ed = await as(A, 'authenticated', `update public.claimed_sailors set bio='Opti sailor from Annapolis', class_year=2029 where sailor_key='margot mcgeagh' returning bio`);
 ed.rows.length === 1 ? ok('owner edits public card') : bad('owner edit');

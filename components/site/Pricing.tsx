@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Check, CheckCircle2, Gauge, Info, Minus, Sparkles, Ticket } from "lucide-react";
+import { BarChart3, Check, CheckCircle2, Gauge, Gift, Info, Minus, Sparkles, Ticket } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DashboardCompare } from "./DashboardCompare";
@@ -193,6 +193,49 @@ function CompareTable({ ids }: { ids: PlanId[] }) {
   );
 }
 
+/** The deal: Platinum free for 3 days, once per account, no card. */
+function TrialDeal({ onToast }: { onToast: (m: string) => void }) {
+  const account = useAccount();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const p = account.profile;
+  const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  if (!account.ready || (account.user && !p)) return null;
+  if (p?.trial_ends_at && Date.parse(p.trial_ends_at) > Date.now())
+    return (
+      <div className="deal on">
+        <Gift aria-hidden />
+        <span>
+          <b>Platinum trial</b> until {fmtDay(p.trial_ends_at)}. After that you&rsquo;re back on Free unless you choose a plan.
+        </span>
+      </div>
+    );
+  // Shown to visitors and to accounts on Free that haven't had their trial yet.
+  if (p && (p.plan !== "free" || p.trial_used_at)) return null;
+  const start = async () => {
+    if (!account.user) return router.push(`/login?${new URLSearchParams({ next: "/pricing?trial=1", mode: "signup" })}`);
+    setBusy(true);
+    const r = await fetch("/api/billing/trial", { method: "POST" });
+    const body = (await r.json().catch(() => ({}))) as { endsAt?: string; error?: string };
+    setBusy(false);
+    if (!r.ok || !body.endsAt) return onToast(body.error ?? "Couldn't start the trial.");
+    choosePlan("platinum");
+    await refreshProfile();
+    onToast(`Platinum is on free until ${fmtDay(body.endsAt)}.`);
+  };
+  return (
+    <div className="deal">
+      <Gift aria-hidden />
+      <span>
+        <b>Try Platinum free for 3 days.</b> Fleet-strength ratings, Rival Radar and 10,000 credits. Once per account, no card needed.
+      </span>
+      <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={start}>
+        {busy ? "Starting…" : account.user ? "Start free trial" : "Sign up to start"}
+      </button>
+    </div>
+  );
+}
+
 /** "Have a promo code?": checks the code with the server, then every plan shows as free. */
 function PromoBox({ signedIn, applied, onToast }: { signedIn: boolean; applied: AppliedPromo | null; onToast: (m: string) => void }) {
   const sp = useSearchParams();
@@ -327,6 +370,8 @@ export function Pricing() {
           />
         </div>
       </section>
+
+      <TrialDeal onToast={setToast} />
 
       <div key={mode} className="p-grid fx-stagger">
         {mode === "personal"

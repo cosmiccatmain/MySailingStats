@@ -21,6 +21,8 @@ export type Profile = {
   home_club: string | null;
   is_admin: boolean;
   plan: PlanId;
+  trial_used_at: string | null;
+  trial_ends_at: string | null;
 };
 export type AccountState = { ready: boolean; user: User | null; profile: Profile | null };
 
@@ -96,10 +98,17 @@ async function pullAndMerge(user: User) {
   syncing = true;
   void submitPendingClaim(user).catch(() => {});
   try {
-    const { data } = await sb.from("profiles").select("id, email, display_name, account_type, home_club, is_admin, plan, app_state").eq("id", user.id).maybeSingle();
+    const { data } = await sb.from("profiles").select("id, email, display_name, account_type, home_club, is_admin, plan, trial_used_at, trial_ends_at, app_state").eq("id", user.id).maybeSingle();
     if (data) {
       const { app_state, ...raw } = data as Profile & { app_state: AppState };
       const profile = { ...raw, plan: planId(raw.plan) };
+      // A Platinum trial that has run out: back to Free (the server checks the date too).
+      if (profile.trial_ends_at && Date.parse(profile.trial_ends_at) <= Date.now() && profile.plan === "platinum") {
+        await fetch("/api/billing/trial", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ end: true }) }).catch(() => {});
+        profile.plan = "free";
+        profile.trial_ends_at = null;
+        choosePlan("free");
+      }
       set({ profile });
       const merged = mergeAppState(readLocal(), app_state);
       // An approved "this is me" claim becomes the saved sailor on a new browser.
@@ -160,7 +169,7 @@ export function useAccount(): AccountState {
 export async function refreshProfile() {
   const sb = supabase();
   if (!sb || !state.user) return;
-  const { data } = await sb.from("profiles").select("id, email, display_name, account_type, home_club, is_admin, plan").eq("id", state.user.id).maybeSingle();
+  const { data } = await sb.from("profiles").select("id, email, display_name, account_type, home_club, is_admin, plan, trial_used_at, trial_ends_at").eq("id", state.user.id).maybeSingle();
   if (data) set({ profile: { ...(data as Profile), plan: planId((data as Profile).plan) } });
 }
 
