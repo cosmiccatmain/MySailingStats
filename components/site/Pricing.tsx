@@ -8,7 +8,7 @@ import { CREDITS_PER_SEARCH, FREE_CREDITS, PERSONAL_PLANS, PLANS, fmtCredits, ha
 import { choosePlan, useWallet } from "@/lib/wallet";
 import { LEVELS } from "@/lib/search-levels";
 import { refreshProfile, useAccount } from "@/lib/account";
-import { setAppliedPromo, useAppliedPromo } from "@/lib/promo-client";
+import { setAppliedPromo, useAppliedPromo, type AppliedPromo } from "@/lib/promo-client";
 import { stripeBilling } from "@/lib/billing-mode";
 
 const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL || "sales@sailingstats.com";
@@ -29,7 +29,9 @@ function Slider<T extends string>({ value, options, onChange, small, label }: { 
   );
 }
 
-function PlanCard({ plan, current, onChoose, top, free }: { plan: Plan; current: boolean; onChoose: (p: Plan) => void; top?: React.ReactNode; free?: boolean }) {
+function PlanCard({ plan, current, onChoose, top, off }: { plan: Plan; current: boolean; onChoose: (p: Plan) => void; top?: React.ReactNode; off?: number }) {
+  const free = off === 100;
+  const fmt = (n: number) => (n % 1 ? n.toFixed(2) : String(n));
   const perSearch = Number.isFinite(plan.credits) ? Math.floor(plan.credits / CREDITS_PER_SEARCH) : null; // standard (Gust) searches
   const plus = plan.features.includes("dashboardPlus");
   return (
@@ -42,10 +44,10 @@ function PlanCard({ plan, current, onChoose, top, free }: { plan: Plan; current:
       {top}
       {plan.price == null ? (
         <div className="p-price talk">Custom pricing</div>
-      ) : free && plan.price > 0 ? (
+      ) : off && plan.price > 0 ? (
         <div className="p-price">
-          Free <s className="p-was">${plan.price % 1 ? plan.price.toFixed(2) : plan.price}</s>
-          <small> with your promo code</small>
+          {free ? "Free" : `$${fmt(Math.round(plan.price * (100 - off)) / 100)}`} <s className="p-was">${fmt(plan.price)}</s>
+          <small> {free ? "with your promo code" : `/ month, ${off}% off`}</small>
         </div>
       ) : (
         <div className="p-price">
@@ -81,7 +83,7 @@ function PlanCard({ plan, current, onChoose, top, free }: { plan: Plan; current:
         </button>
       ) : (
         <button type="button" className={`btn btn-block btn-lg ${current ? "btn-secondary" : "btn-primary"}`} disabled={current} onClick={() => onChoose(plan)}>
-          {current ? "Your current plan" : free ? `Get ${plan.name} free` : `Choose ${plan.name}`}
+          {current ? "Your current plan" : free ? `Get ${plan.name} free` : off ? `Choose ${plan.name}, ${off}% off` : `Choose ${plan.name}`}
         </button>
       )}
     </div>
@@ -192,7 +194,7 @@ function CompareTable({ ids }: { ids: PlanId[] }) {
 }
 
 /** "Have a promo code?": checks the code with the server, then every plan shows as free. */
-function PromoBox({ signedIn, applied, onToast }: { signedIn: boolean; applied: string; onToast: (m: string) => void }) {
+function PromoBox({ signedIn, applied, onToast }: { signedIn: boolean; applied: AppliedPromo | null; onToast: (m: string) => void }) {
   const sp = useSearchParams();
   const router = useRouter();
   const [open, setOpen] = useState(!!sp.get("promo"));
@@ -204,7 +206,8 @@ function PromoBox({ signedIn, applied, onToast }: { signedIn: boolean; applied: 
       <div className="p-promo on">
         <Ticket aria-hidden />
         <span>
-          Promo code <b>{applied.toUpperCase()}</b> applied: every plan is free.
+          Promo code <b>{applied.code.toUpperCase()}</b> applied:{" "}
+          {applied.percent === 100 ? "every plan is free." : `${applied.percent}% off every plan, every month.`}
         </span>
         <button type="button" className="link" onClick={() => setAppliedPromo(null)}>
           Remove
@@ -227,11 +230,11 @@ function PromoBox({ signedIn, applied, onToast }: { signedIn: boolean; applied: 
     setBusy(true);
     setErr("");
     const r = await fetch("/api/billing/promo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: c }) });
-    const body = (await r.json().catch(() => ({}))) as { error?: string };
+    const body = (await r.json().catch(() => ({}))) as { error?: string; percent?: number };
     setBusy(false);
-    if (!r.ok) return setErr(body.error ?? "That promo code isn't valid.");
-    setAppliedPromo(c);
-    onToast("Promo code applied: pick any plan, it's free.");
+    if (!r.ok || !body.percent) return setErr(body.error ?? "That promo code isn't valid.");
+    setAppliedPromo({ code: c, percent: body.percent });
+    onToast(body.percent === 100 ? "Promo code applied: pick any plan, it's free." : `Promo code applied: ${body.percent}% off any plan.`);
   };
   return (
     <form className="p-promo form" onSubmit={apply}>
@@ -267,9 +270,9 @@ export function Pricing() {
     if (p.price == null) return setSales(true);
     // Team plans start by creating the team, then subscribe (the promo code goes along).
     if (p.id === "team" || p.id === "teamplus") return router.push(`/team/setup?plan=${p.id}`);
-    if (promo && p.price > 0) {
+    if (promo?.percent === 100 && p.price > 0) {
       if (!account.user) return router.push(`/login?${new URLSearchParams({ next: "/pricing", mode: "signup" })}`);
-      const r = await fetch("/api/billing/promo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: promo, plan: p.id }) });
+      const r = await fetch("/api/billing/promo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: promo.code, plan: p.id }) });
       const body = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!r.ok) return setToast(body.error ?? "Couldn't use the promo code.");
       choosePlan(p.id);
@@ -278,7 +281,11 @@ export function Pricing() {
     }
     if (stripeBilling) {
       if (!account.user) return router.push(`/login?${new URLSearchParams({ next: "/pricing", mode: "signup" })}`);
-      const r = await fetch("/api/billing/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: p.id }) });
+      const r = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ plan: p.id, ...(promo ? { promo: promo.code } : {}) }),
+      });
       const body = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (body.url) window.location.href = body.url;
       else setToast(body.error ?? "Couldn't start checkout.");
@@ -323,15 +330,15 @@ export function Pricing() {
 
       <div key={mode} className="p-grid fx-stagger">
         {mode === "personal"
-          ? PERSONAL_PLANS.map((id) => <PlanCard key={id} plan={PLANS[id]} current={cur(id)} onChoose={pick} free={!!promo} />)
+          ? PERSONAL_PLANS.map((id) => <PlanCard key={id} plan={PLANS[id]} current={cur(id)} onChoose={pick} off={promo?.percent} />)
           : [
-              <PlanCard key="coach" plan={PLANS.coach} current={cur("coach")} onChoose={pick} free={!!promo} />,
+              <PlanCard key="coach" plan={PLANS.coach} current={cur("coach")} onChoose={pick} off={promo?.percent} />,
               <PlanCard
                 key="team"
                 plan={PLANS[teamTier]}
                 current={cur(teamTier)}
                 onChoose={pick}
-                free={!!promo}
+                off={promo?.percent}
                 top={
                   <Slider
                     small

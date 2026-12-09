@@ -66,6 +66,22 @@ export async function priceFor(plan: PlanId): Promise<string | null> {
   return id;
 }
 
+/** A Stripe coupon for "percent off every month" (created once, then reused). */
+export async function couponFor(percent: number): Promise<string | null> {
+  const s = stripe();
+  if (!s || percent < 1 || percent >= 100) return null;
+  const id = `sailingstats_${percent}pct_off_forever`;
+  try {
+    return (await s.coupons.retrieve(id)).id;
+  } catch {
+    try {
+      return (await s.coupons.create({ id, percent_off: percent, duration: "forever", name: `${percent}% off (promo code)` })).id;
+    } catch {
+      return (await s.coupons.retrieve(id)).id; // created at the same moment by another request
+    }
+  }
+}
+
 // ---------- settings the build saved (webhook secret, portal configuration) ----------
 
 const settingCache = new Map<string, string | null>();

@@ -9,7 +9,7 @@ import { PLANS } from "@/lib/plans";
 import type { ClubHit } from "@/lib/search";
 import { supabaseReady } from "@/lib/supabase/config";
 import { choosePlan } from "@/lib/wallet";
-import { setAppliedPromo, useAppliedPromo } from "@/lib/promo-client";
+import { useAppliedPromo } from "@/lib/promo-client";
 import { stripeBilling } from "@/lib/billing-mode";
 import { Select } from "@/components/ui/Select";
 
@@ -48,7 +48,7 @@ export function TeamSetup() {
   const [error, setError] = useState("");
   const applied = useAppliedPromo();
   const [promo, setPromo] = useState("");
-  useEffect(() => setPromo((p) => p || applied), [applied]);
+  useEffect(() => setPromo((p) => p || applied?.code || ""), [applied]);
 
   const go = (s: Step, org = orgId) => {
     setStep(s);
@@ -104,7 +104,6 @@ export function TeamSetup() {
     const body = (await r.json().catch(() => ({}))) as { orgId?: string; checkoutUrl?: string | null; error?: string };
     setBusy(false);
     if (!r.ok || !body.orgId) return setError(body.error ?? "Couldn't create the team.");
-    if (promo.trim()) setAppliedPromo(promo.trim());
     setOrgId(body.orgId);
     if (body.checkoutUrl) {
       window.location.href = body.checkoutUrl;
@@ -153,7 +152,15 @@ export function TeamSetup() {
           {error && <p className="auth-error">{error}</p>}
           <div className="row" style={{ gap: 10 }}>
             <button type="button" className="btn btn-primary btn-lg" disabled={busy || !club} onClick={subscribe}>
-              {busy ? "One moment…" : promo.trim() ? `Start ${PLANS[plan].name} free` : stripeBilling ? `Subscribe to ${PLANS[plan].name}` : `Start ${PLANS[plan].name}`}
+              {busy
+                ? "One moment…"
+                : promo.trim()
+                  ? applied?.code.toLowerCase() === promo.trim().toLowerCase() && applied.percent < 100
+                    ? `Subscribe to ${PLANS[plan].name}, ${applied.percent}% off`
+                    : "Continue with promo code"
+                  : stripeBilling
+                    ? `Subscribe to ${PLANS[plan].name}`
+                    : `Start ${PLANS[plan].name}`}
             </button>
             <button type="button" className="btn btn-ghost btn-lg" onClick={() => go("club")}>
               Change club
@@ -236,7 +243,7 @@ function VerifyStep({ orgId, onDone }: { orgId: string; onDone: () => void }) {
   const [error, setError] = useState("");
   const applied = useAppliedPromo();
   const [promo, setPromo] = useState("");
-  useEffect(() => setPromo((p) => p || applied), [applied]);
+  useEffect(() => setPromo((p) => p || applied?.code || ""), [applied]);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -286,7 +293,7 @@ export function InviteStep({ orgId, onDone, compact }: { orgId: string; onDone?:
   const [error, setError] = useState("");
   const applied = useAppliedPromo();
   const [promo, setPromo] = useState("");
-  useEffect(() => setPromo((p) => p || applied), [applied]);
+  useEffect(() => setPromo((p) => p || applied?.code || ""), [applied]);
   const [results, setResults] = useState<{ email?: string; name?: string; result: string }[] | null>(null);
   const invites = parseInvites(emails);
   const nameList = names.split(/\n+/).map((n) => n.trim()).filter(Boolean);

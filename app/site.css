@@ -704,3 +704,12 @@ td:not(.num) > .tm-meter { margin: 0; width: 100%; max-width: 140px; }
 .ts-promo > span { display: inline-flex; align-items: center; gap: 6px; }
 .ts-promo svg { width: 15px; height: 15px; }
 .ts-promo input { text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* ---------- Admin: free subscriptions ---------- */
+.grant-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.grant-form input[type="email"] { flex: 1 1 240px; min-width: 0; }
+.grant-ok { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--text-primary); font-size: 14px; font-weight: 600; }
+.grant-list { list-style: none; margin: 14px 0 0; padding: 0; border-top: 1px solid var(--rule); }
+.grant-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.grant-list li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.card-head .h-ico { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; color: var(--link); }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { refreshProfile, useAccount } from "@/lib/account";
 import { supabaseReady } from "@/lib/supabase/config";
+import { AdminGrants } from "./AdminGrants";
 import { RELATIONSHIPS } from "@/lib/claims";
 import { supabase } from "@/lib/supabase/client";
 
@@ -106,10 +107,11 @@ export function AdminClaims() {
     <div className="acct">
       <header className="dash-head">
         <div>
-          <h1>Review requests</h1>
-          <p className="muted">Claims from clubs without a team plan come here. Teams review their own members.</p>
+          <h1>Admin</h1>
+          <p className="muted">Verification requests from clubs without a team plan, teams to verify, and free subscriptions.</p>
         </div>
       </header>
+      <AdminGrants />
       {orgs.length > 0 && (
         <section className="card acct-card">
           <div className="card-head">

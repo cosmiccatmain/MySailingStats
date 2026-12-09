@@ -78,10 +78,18 @@ The build log shows `[stripe] Set up (test mode): …` the first time and
 swap in the live key (`sk_live_…`) and redeploy: live mode is set up separately.
 
 ### Promo codes
-`PROMO_CODES` in Vercel (comma-separated, case doesn't matter) lists codes that
-make any plan free with no end date: on the pricing page ("Have a promo code?")
-and in team setup. Ten wrong tries lock an account out for 15 minutes. Remove a
-code from the list to stop new uses; accounts already on it keep their plan.
+`PROMO_CODES` in Vercel lists the codes, comma-separated (case doesn't matter):
+`code` makes any plan free with no end date; `code:60` takes 60% off every
+month, through Stripe checkout. Today: `adminunlock,cycteam:60`. People enter
+them on the pricing page ("Have a promo code?") or in team setup. Ten wrong
+tries lock an account out for 15 minutes. Remove a code to stop new uses;
+accounts already on it keep their plan or discount.
+
+### Free subscriptions from the Admin page
+On **www.sailingstats.com/admin**, "Free subscriptions" gives any signed-up
+account a plan at no cost (no end date), lists everyone who has one, and takes
+it back. A free Team or TeamPlus lets that person set up their team without
+paying.
 
 ## Search levels and credits
 
