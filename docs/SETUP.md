@@ -1,47 +1,41 @@
 # Turning on accounts (Supabase) and billing (Stripe)
 
-Everything is built and deployed. It stays switched off until these keys are
-added; until then the site works exactly as before (demo billing, no accounts).
+The site is live at **www.sailingstats.com** (sailingstats.com forwards there).
+Accounts switch on as soon as Supabase is connected; until then the site works
+without them (demo billing, no sign-in).
 
 ## 1. Supabase (accounts, verification, teams, inbox, views)
 
-1. Create a project at supabase.com. Pick the **East US (North Virginia)** region
-   (closest to the site's servers).
-2. **SQL Editor → New query**: paste and run each file in `supabase/migrations/`,
-   in name order:
-   1. `20261207000000_accounts_and_claims.sql`
-   2. `20261207010000_teams_badges_billing.sql`
-3. **Authentication → URL Configuration**
-   - Site URL: `https://mysailingstats.vercel.app`
-   - Redirect URLs: add `https://mysailingstats.vercel.app/auth/callback` and
-     `http://localhost:3000/auth/callback`
-4. **Authentication → Sign In / Providers**: Email is on by default. Keep
-   "Confirm email" on.
-   - Optional, Google: turn on the Google provider (needs a Google Cloud OAuth
-     client), then set `NEXT_PUBLIC_AUTH_GOOGLE=1` in Vercel.
-5. **Authentication → SMTP Settings**: Supabase's built-in email only sends a few
-   messages an hour, which isn't enough for team invitations. Connect a sender
-   (Resend, Postmark or SendGrid all work) before inviting a whole team.
-6. **Project Settings → API Keys**: copy the project URL, the publishable key and
-   the secret key (it may be called `service_role`).
-7. In **Vercel → mysailingstats → Settings → Environment Variables**, add:
+1. **Connect Supabase to Vercel.** In Supabase: **Project Settings → Integrations
+   → Vercel → Add new project connection**, then pick your Supabase project and
+   the Vercel project **mysailingstats**. That copies the database address and
+   keys into Vercel (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY`, `POSTGRES_URL_NON_POOLING`, …).
 
-   | Name | Value |
-   |---|---|
-   | `NEXT_PUBLIC_SUPABASE_URL` | the project URL |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable (anon) key |
-   | `SUPABASE_SERVICE_ROLE_KEY` | the secret key. **Server only, never share it** |
-   | `NEXT_PUBLIC_SITE_URL` | `https://mysailingstats.vercel.app` |
+   No SQL to run: every production deploy applies anything new in
+   `supabase/migrations/` before building (and skips files you already pasted
+   into the SQL editor by hand).
 
-   Then redeploy (Deployments → ⋯ → Redeploy).
-8. Sign up on the site, then make yourself an admin (SQL Editor):
+2. **Authentication → URL Configuration** in Supabase:
+   - Site URL: `https://www.sailingstats.com`
+   - Redirect URLs: `https://www.sailingstats.com/**`, `https://sailingstats.com/**`
+     and, for preview deploys, `https://*-jerky-boys.vercel.app/**`
 
-   ```sql
-   update public.profiles set is_admin = true where email = 'you@example.com';
-   ```
+   Without this, confirmation emails link to the wrong place.
 
-   Admins review verification requests and teams at `/admin/claims` (and get
-   them in their inbox).
+3. **Make yourself an admin.** In Vercel → mysailingstats → Settings →
+   Environment Variables, add `ADMIN_EMAILS` = your email (comma-separate several).
+   Admins review verification requests and teams at `/admin/claims`.
+
+4. **Redeploy** (Vercel → Deployments → ⋯ → Redeploy on the latest production
+   deploy). The build log shows `[migrate] Done: 3 applied.`
+
+5. **Email sender (before inviting whole teams).** Supabase → Authentication →
+   SMTP Settings. The built-in sender only sends a few emails an hour; Resend,
+   Postmark or SendGrid all work.
+
+Optional: Google sign-in. Turn on the Google provider in Supabase (needs a
+Google Cloud OAuth client), then set `NEXT_PUBLIC_AUTH_GOOGLE=1` in Vercel.
 
 ### What switches on
 - **Sign in / create account** (email + password, sign-in links, password reset).
@@ -57,17 +51,17 @@ added; until then the site works exactly as before (demo billing, no accounts).
   club, subscribing, club verification and inviting members (email for new people,
   in-app inbox for people with an account).
 - **Profile views** on every sailor dashboard.
-- The plan, saved sailor and Recruiter board are saved to the account.
+- The plan, saved sailor and search level follow the account to any device.
 - **Popular searches** start ranking what people actually search (a term needs
   3+ searches in two weeks to appear).
 
 ## 2. Stripe (real billing)
 
 1. In Stripe, create a **Product** for each plan with a **monthly recurring
-   price**: Boater $7.99, Parent $14.99, Platinum $39.99, Coach $59,
-   Recruiter $99, Team $149, TeamPlus $299.
+   price**: Boater $7.99, Parent $14.99, Platinum $39.99, Coach $59, Team $149,
+   TeamPlus $299.
 2. **Developers → Webhooks → Add endpoint**:
-   `https://mysailingstats.vercel.app/api/billing/webhook` with events
+   `https://www.sailingstats.com/api/billing/webhook` with events
    `checkout.session.completed`, `customer.subscription.updated`,
    `customer.subscription.deleted`. Copy its signing secret.
 3. **Settings → Billing → Customer portal**: turn it on (lets people change card,
@@ -84,8 +78,26 @@ added; until then the site works exactly as before (demo billing, no accounts).
 Supabase must be on first: checkout needs an account to attach the plan to.
 Start with test keys and a test card (4242 4242 4242 4242) before going live.
 
+## Search levels and credits
+
+| Level | Credits | With Fast ⚡ | What it adds |
+|---|---|---|---|
+| Breeze | 50 | 75 | Exact names, sail numbers, Clubspot only |
+| Gust | 100 | 150 | Close spellings, short first names, Regatta Network, club initials |
+| Gale | 200 | 300 | Surname-first names, accents, hyphens, nicknames; merges one sailor's spellings |
+| Storm | 400 | 600 | Chinese characters and Cyrillic, split given names, sail-number check for other spellings |
+
+**Auto** picks the level from the query (a sail number → Breeze, an ordinary
+name → Gust, a surname-first, accented or long name → Gale or Storm) and, if a
+name finds nobody, looks once more a level up when the credits cover it.
+**Fast** runs every lookup at once and gives slow sources less time. The
+prices live in `lib/search-levels.ts`.
+
 ## Checking it
-- `npm test`: app logic.
-- `npm run test:db`: runs both migrations in an in-memory Postgres and checks the
-  security rules (60+ checks: nobody can make themselves admin, approve their own
-  claim, give themselves a paid plan, see other people's claims, and so on).
+- `npm test`: app logic, including search levels and name matching.
+- `npm run test:db`: runs the migrations through the same runner the build uses,
+  in an in-memory Postgres, and checks the security rules (60+ checks: nobody can
+  make themselves admin, approve their own claim, give themselves a paid plan,
+  see other people's claims, and so on).
+- `npm run db:migrate`: apply migrations by hand (needs `POSTGRES_URL_NON_POOLING`
+  or `DATABASE_URL`).

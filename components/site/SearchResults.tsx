@@ -1,21 +1,24 @@
 "use client";
 
-import { ArrowRight, BadgeCheck, CalendarDays, ChevronDown, ExternalLink, Flag, Gauge, Hash, MapPin, Sailboat, School, SearchX, Sparkles } from "lucide-react";
+import { ArrowRight, BadgeCheck, CalendarDays, ChevronDown, ExternalLink, Flag, Gauge, Hash, MapPin, Sailboat, School, SearchX, Sparkles, TrendingUp, Zap } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { SearchBox } from "./SearchBox";
 import { CountUp } from "@/components/ui/CountUp";
 import { ordinal } from "@/lib/format";
-import { CREDITS_PER_SEARCH, fmtCredits } from "@/lib/plans";
+import { fmtCredits } from "@/lib/plans";
+import { rememberAka } from "@/lib/loader";
+import { costOf, isChoice, LEVELS, resolveLevel, type LevelChoice, type LevelId } from "@/lib/search-levels";
 import type { QuickStats } from "@/lib/quickstats";
 import { sailorKey } from "@/lib/rating";
 import type { BoatHit, ClubHit, RegattaHit, SailorHit, SearchResults as Results } from "@/lib/search";
 import { SEARCH_TYPES, type SearchType } from "@/lib/search-types";
-import { markPaid, spend, useWallet } from "@/lib/wallet";
+import { balance, markPaid, spend, useWallet } from "@/lib/wallet";
 import { VerifiedBadge, VerifyButton } from "@/components/auth/Badge";
 
 type Tab = SearchType;
+type Answer = Results & { auto: boolean; reasons: string[]; steppedUpFrom: LevelId | null };
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
 const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
@@ -26,8 +29,14 @@ export function SearchResults() {
   const type = (SEARCH_TYPES.find(([k]) => k === params.get("type"))?.[0] ?? "all") as SearchType;
   // Popular searches on the home page are free to open.
   const free = params.get("via") === "popular";
+  // Links without a level (shared, popular, older) run on Auto.
+  const choice: LevelChoice = isChoice(params.get("level")) ? (params.get("level") as LevelChoice) : "auto";
+  const fast = params.get("fast") === "1";
+  const planned = resolveLevel(choice, q, type);
+  const cost = costOf(planned, fast);
   const wallet = useWallet();
-  const [data, setData] = useState<Results | null>(null);
+  const [data, setData] = useState<Answer | null>(null);
+  const [extra, setExtra] = useState(0);
   const [state, setState] = useState<"idle" | "loading" | "broke" | "error">("idle");
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>(type);
@@ -36,7 +45,7 @@ export function SearchResults() {
     setTab(type);
     if (q.length < 2) return;
     // One charge per distinct search in this browser session (reloads and back-navigation are free).
-    const key = `mss:charged:${type}:${q.toLowerCase()}`;
+    const key = `mss:charged:${type}:${choice}:${fast ? 1 : 0}:${q.toLowerCase()}`;
     let charged = false;
     try {
       charged = sessionStorage.getItem(key) === "1";
@@ -44,7 +53,7 @@ export function SearchResults() {
       /* storage blocked */
     }
     if (!charged && !free) {
-      if (!spend(CREDITS_PER_SEARCH)) {
+      if (!spend(cost)) {
         setState("broke");
         setData(null);
         return;
@@ -58,23 +67,34 @@ export function SearchResults() {
     let live = true;
     setState("loading");
     setData(null);
-    fetch(`/api/search?${new URLSearchParams({ q, type })}`)
+    setExtra(0);
+    const left = balance();
+    // Auto may look once more a level up; it only does when what's left covers the difference.
+    const budget = charged || free ? "0" : left == null ? "unlimited" : String(left);
+    fetch(`/api/search?${new URLSearchParams({ q, type, level: choice, ...(fast ? { fast: "1" } : {}), budget })}`)
       .then(async (r) => {
         const body = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
         if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
-        return body as Results;
+        return body as Answer;
       })
       .then((d) => {
         if (!live) return;
+        if (!charged && !free && d.level !== planned) {
+          const more = costOf(d.level, fast) - cost;
+          if (more > 0 && spend(more)) setExtra(more);
+        }
         // The search already paid for this sailor: opening their dashboard is included.
-        if (d.best) markPaid(`sailor:${sailorKey(d.best.name)}`);
+        if (d.best) {
+          markPaid(`sailor:${sailorKey(d.best.name)}`);
+          rememberAka(d.best.name, d.best.aka);
+        }
         setData(d);
         setState("idle");
         // Count it towards "Popular searches" (not repeat views, not clicks on the list itself).
         if (!charged && !free) {
           const n = (d.best ? 1 : 0) + d.sailors.length + d.regattas.length + d.clubs.length + d.boats.length + d.coaches.length;
           try {
-            navigator.sendBeacon?.("/api/searches", new Blob([JSON.stringify({ q, type, results: n })], { type: "application/json" }));
+            navigator.sendBeacon?.("/api/searches", new Blob([JSON.stringify({ q, type, results: n, level: d.level, fast: d.fast })], { type: "application/json" }));
           } catch {
             /* best effort */
           }
@@ -84,7 +104,7 @@ export function SearchResults() {
     return () => {
       live = false;
     };
-  }, [q, type, free]);
+  }, [q, type, free, choice, fast, planned, cost]);
 
   const counts: Record<Tab, number> = {
     all: data ? (data.best ? 1 : 0) + data.sailors.length + data.regattas.length + data.clubs.length + data.boats.length + data.coaches.length : 0,
@@ -113,8 +133,9 @@ export function SearchResults() {
           </div>
           <h3>You&rsquo;re out of credits</h3>
           <p>
-            Each search uses {CREDITS_PER_SEARCH} credits and you have {fmtCredits(wallet.credits ?? 0)} left. Choose a plan for a monthly
-            allowance. Boater includes 1,000 credits.
+            This search uses {cost} credits ({LEVELS[planned].name}
+            {fast ? " with Fast" : ""}) and you have {fmtCredits(wallet.credits ?? 0)} left. A lower level costs less: Breeze is 50 credits.
+            Or choose a plan for a monthly allowance. Boater includes 1,000 credits.
           </p>
           <Link className="btn btn-primary" href="/pricing">
             See plans
@@ -137,7 +158,10 @@ export function SearchResults() {
                   <div key={i} className="skel sr-skel" style={{ opacity: 1 - i * 0.15 }} />
                 ))}
               </div>
-              <p className="sr-sources">Searching Clubspot and Regatta Network…</p>
+              <p className="sr-sources">
+                {LEVELS[planned].name}
+                {fast ? " (Fast)" : ""} is searching Clubspot{planned === "breeze" ? "" : " and Regatta Network"}…
+              </p>
             </div>
           )}
           {state === "error" && <div className="card warn" style={{ marginTop: 20 }}>Search failed: {error}</div>}
@@ -152,6 +176,7 @@ export function SearchResults() {
               </div>
             </div>
           )}
+          {data && <LevelNote d={data} extra={extra} free={free} />}
           {data && (
             <div key={tab} className="fx-in">
               {show("sailors") && data.best && <BestMatch hit={data.best} q={q} />}
@@ -181,6 +206,30 @@ export function SearchResults() {
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** Which level answered, why Auto picked it, and any step up. */
+function LevelNote({ d, extra, free }: { d: Answer; extra: number; free: boolean }) {
+  const lv = LEVELS[d.level];
+  return (
+    <div className="sr-level">
+      <span className="tag">
+        {d.fast && <Zap aria-hidden />}
+        {d.auto ? "Auto · " : ""}
+        {lv.name}
+      </span>
+      <span>
+        {free ? "Free from Popular searches" : `${(costOf(d.level, d.fast)).toLocaleString("en-US")} credits`}
+        {d.auto && !d.steppedUpFrom && d.reasons.length > 0 && ` · ${d.reasons.join(", ")}`}
+      </span>
+      {d.steppedUpFrom && (
+        <span className="up">
+          <TrendingUp aria-hidden style={{ width: 14, height: 14, verticalAlign: -2 }} /> {LEVELS[d.steppedUpFrom].name} found nobody, so Auto looked again with {lv.name}
+          {extra > 0 ? ` (+${extra} credits)` : ""}
+        </span>
       )}
     </div>
   );
@@ -224,14 +273,16 @@ function BestMatch({ hit, q }: { hit: SailorHit; q: string }) {
     let live = true;
     setStats(null);
     setFailed(false);
-    fetch(`/api/quick?${new URLSearchParams({ name: hit.name })}`)
+    const qs = new URLSearchParams({ name: hit.name });
+    for (const a of hit.aka ?? []) qs.append("aka", a);
+    fetch(`/api/quick?${qs}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((s: QuickStats) => live && setStats(s))
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [hit.name]);
+  }, [hit.name, hit.aka]);
   const href = `/dashboard?${new URLSearchParams({ name: hit.name })}`;
   const loading = !stats && !failed;
   const best = stats?.best;
@@ -257,6 +308,11 @@ function BestMatch({ hit, q }: { hit: SailorHit; q: string }) {
             {hit.name}
             <VerifiedBadge name={hit.name} size={24} />
           </h2>
+          {hit.aka?.length ? (
+            <div className="aka">
+              Also raced as <b>{hit.aka.join(", ")}</b>
+            </div>
+          ) : null}
           <div className="meta">
             {(stats?.club || hit.clubs[0]) && (
               <span>

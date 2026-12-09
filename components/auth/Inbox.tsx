@@ -116,7 +116,7 @@ export function Inbox() {
       {notes == null ? (
         <div className="skel" style={{ height: 160 }} />
       ) : !notes.length ? (
-        <p className="muted rc-empty">Nothing here yet.</p>
+        <p className="muted tm-empty">Nothing here yet.</p>
       ) : (
         <ul className="inbox">
           {notes.map((n) => (

@@ -9,11 +9,14 @@ import { supabaseAdmin } from "./supabase/server";
 /** Letters, numbers and ordinary punctuation only: no links or markup in the log. */
 export const loggable = (q: string) => /^[\p{L}\p{N} .,'&()\-/]{2,120}$/u.test(q) && !/https?:|www\./i.test(q);
 
-export async function logSearch(q: string, kind: string, results: number): Promise<void> {
+export async function logSearch(q: string, kind: string, results: number, level: string | null = null, fast = false): Promise<void> {
   const sb = supabaseAdmin();
   const term = q.trim().replace(/\s+/g, " ");
   if (!sb || !loggable(term)) return;
-  await sb.from("search_events").insert({ q: term, q_norm: normalize(term), kind, results });
+  const row = { q: term, q_norm: normalize(term), kind, results };
+  // `level` and `fast` arrived with search levels; keep logging if that migration hasn't run yet.
+  const { error } = await sb.from("search_events").insert({ ...row, level, fast });
+  if (error) await sb.from("search_events").insert(row);
 }
 
 type Row = { q: string; kind: string; searches: number };

@@ -41,7 +41,7 @@ export function parseCalendar(html: string): RNEvent[] {
 export async function searchRegattaNetwork(tokens: string[]): Promise<RNEvent[]> {
   try {
     const res = await fetch(CALENDAR_URL, {
-      headers: { "User-Agent": "Mozilla/5.0 (MySailingStats)" },
+      headers: { "User-Agent": "Mozilla/5.0 (SailingStats)" },
       next: { revalidate: 6 * 3600 },
       signal: AbortSignal.timeout(8000),
     });

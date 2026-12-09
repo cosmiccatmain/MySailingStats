@@ -6,10 +6,11 @@ import { useEffect, useState } from "react";
 import { DashboardCompare } from "./DashboardCompare";
 import { CREDITS_PER_SEARCH, FREE_CREDITS, PERSONAL_PLANS, PLANS, fmtCredits, hasFeature, type Plan, type PlanId } from "@/lib/plans";
 import { choosePlan, useWallet } from "@/lib/wallet";
+import { LEVELS } from "@/lib/search-levels";
 import { useAccount } from "@/lib/account";
 import { stripeBilling } from "@/lib/billing-mode";
 
-const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL || "sales@mysailingstats.com";
+const SALES_EMAIL = process.env.NEXT_PUBLIC_SALES_EMAIL || "sales@sailingstats.com";
 
 /** Two-option sliding switch. */
 function Slider<T extends string>({ value, options, onChange, small, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; small?: boolean; label: string }) {
@@ -28,11 +29,11 @@ function Slider<T extends string>({ value, options, onChange, small, label }: { 
 }
 
 function PlanCard({ plan, current, onChoose, top }: { plan: Plan; current: boolean; onChoose: (p: Plan) => void; top?: React.ReactNode }) {
-  const perSearch = Number.isFinite(plan.credits) ? Math.floor(plan.credits / CREDITS_PER_SEARCH) : null;
+  const perSearch = Number.isFinite(plan.credits) ? Math.floor(plan.credits / CREDITS_PER_SEARCH) : null; // standard (Gust) searches
   const plus = plan.features.includes("dashboardPlus");
   return (
     <div className={`p-card${plan.highlight ? " hl" : ""}`}>
-      {plan.highlight && <span className="p-ribbon">{plan.id === "recruiter" ? "For college coaches" : plan.enterprise ? "Best for programs" : "Most popular"}</span>}
+      {plan.highlight && <span className="p-ribbon">{plan.enterprise ? "Best for programs" : "Most popular"}</span>}
       <div className="p-name">
         <span>{plan.name}</span>
         {current && <span className="p-current">Current plan</span>}
@@ -56,7 +57,7 @@ function PlanCard({ plan, current, onChoose, top }: { plan: Plan; current: boole
           {plus ? "DashboardPlus" : "DashboardGo"}
         </span>
       </div>
-      <div className="p-per">{perSearch != null ? `About ${perSearch.toLocaleString("en-US")} searches a month` : "Unlimited searches"}</div>
+      <div className="p-per">{perSearch != null ? `About ${perSearch.toLocaleString("en-US")} standard searches a month` : "Unlimited searches"}</div>
       <ul>
         {plan.perks.map((p) => (
           <li key={p.text}>
@@ -137,7 +138,7 @@ function SalesModal({ onClose }: { onClose: () => void }) {
 
 type Row = [string, string | null, (p: Plan) => boolean | string];
 const ROWS: Row[] = [
-  ["Monthly credits", `${CREDITS_PER_SEARCH} per search`, (p) => fmtCredits(p.credits)],
+  ["Monthly credits", `${CREDITS_PER_SEARCH} per standard search`, (p) => fmtCredits(p.credits)],
   ["Dashboard", null, (p) => (p.features.includes("dashboardPlus") ? "Plus" : "Go")],
   ["Every regatta and race", "Results, scores and full fleets", () => true],
   ["Finish charts and filters", "Season, fleet and race-number views", () => true],
@@ -147,7 +148,6 @@ const ROWS: Row[] = [
   ["Fleet-strength rating", "Adjusts for how strong each fleet was", (p) => p.features.includes("dashboardPlus")],
   ["Rating history and insights", null, (p) => p.features.includes("dashboardPlus")],
   ["Rival Radar", "Head-to-head record vs everyone", (p) => p.features.includes("rivalRadar")],
-  ["Recruiter", "High school prospects, your roster and a recruiting board", (p) => p.features.includes("recruiter")],
 ];
 
 function CompareTable({ ids }: { ids: PlanId[] }) {
@@ -190,7 +190,6 @@ export function Pricing() {
   const wallet = useWallet();
   const [mode, setMode] = useState<"personal" | "enterprise">(sp.get("for") === "enterprise" ? "enterprise" : "personal");
   const [teamTier, setTeamTier] = useState<"team" | "teamplus">("teamplus");
-  const [coachTier, setCoachTier] = useState<"coach" | "recruiter">(sp.get("plan") === "coach" ? "coach" : "recruiter");
   const [sales, setSales] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -230,14 +229,14 @@ export function Pricing() {
   };
 
   const cur = (id: PlanId) => wallet.plan === id;
-  const ids: PlanId[] = mode === "personal" ? PERSONAL_PLANS : [coachTier, teamTier, "club"];
+  const ids: PlanId[] = mode === "personal" ? PERSONAL_PLANS : ["coach", teamTier, "club"];
 
   return (
     <div style={{ paddingBottom: 24 }}>
       <section className="pr-hero">
         <h1 className="fx">Plans and pricing</h1>
         <p className="fx" style={{ ["--d" as string]: "60ms" }}>
-          Each search uses {CREDITS_PER_SEARCH} credits. Choose the monthly allowance and the tools you need.
+          A standard search uses {CREDITS_PER_SEARCH} credits; deeper searches for hard-to-find names cost more. Choose the monthly allowance and the tools you need.
         </p>
         <div className="fx" style={{ ["--d" as string]: "120ms" }}>
           <Slider
@@ -256,24 +255,7 @@ export function Pricing() {
         {mode === "personal"
           ? PERSONAL_PLANS.map((id) => <PlanCard key={id} plan={PLANS[id]} current={cur(id)} onChoose={pick} />)
           : [
-              <PlanCard
-                key="coach"
-                plan={PLANS[coachTier]}
-                current={cur(coachTier)}
-                onChoose={pick}
-                top={
-                  <Slider
-                    small
-                    label="Coach plan"
-                    value={coachTier}
-                    onChange={setCoachTier}
-                    options={[
-                      ["coach", "Coach"],
-                      ["recruiter", "Recruiter"],
-                    ]}
-                  />
-                }
-              />,
+              <PlanCard key="coach" plan={PLANS.coach} current={cur("coach")} onChoose={pick} />,
               <PlanCard
                 key="team"
                 plan={PLANS[teamTier]}
@@ -349,8 +331,11 @@ export function Pricing() {
           <div>
             <h4>What uses credits?</h4>
             <p>
-              Each search uses {CREDITS_PER_SEARCH} credits. Loading a sailor&rsquo;s dashboard uses {CREDITS_PER_SEARCH} the first time each
-              month, unless you just found them by searching their name. Reopening a sailor that month is free.
+              Searches. Each search level costs a set amount: Breeze {LEVELS.breeze.credits}, Gust {LEVELS.gust.credits}, Gale{" "}
+              {LEVELS.gale.credits} and Storm {LEVELS.storm.credits} credits, and Fast (the lightning bolt) adds half again. Auto picks the
+              level from the name you type: a sail number is cheap, a long or surname-first name costs more. Loading a sailor&rsquo;s
+              dashboard uses {CREDITS_PER_SEARCH} the first time each month, unless you just found them by searching. Reopening a sailor that
+              month is free.
             </p>
           </div>
           <div>

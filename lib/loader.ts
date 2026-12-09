@@ -45,6 +45,17 @@ const fieldsKey = (name: string) => `mss:v3:fields:${name.trim().toLowerCase()}`
 const FINAL_AFTER_DAYS = 14;
 const CONCURRENCY = 6;
 
+// Other spellings a sailor raced under, remembered from a deep search (Gale or Storm).
+const AKA_KEY = "mss:aka";
+const akaKey = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export function rememberAka(name: string, aka: string[] | undefined) {
+  if (!aka?.length) return;
+  const all = readJson<Record<string, string[]>>(AKA_KEY, {});
+  all[akaKey(name)] = [...new Set([...(all[akaKey(name)] ?? []), ...aka])].slice(0, 5);
+  writeJson(AKA_KEY, all);
+}
+export const akaFor = (name: string): string[] => readJson<Record<string, string[]>>(AKA_KEY, {})[akaKey(name)] ?? [];
+
 export function readJson<T>(key: string, fallback: T): T {
   try {
     const v = localStorage.getItem(key);
@@ -117,7 +128,9 @@ export async function scanSailor(
   let store: Store = opts.full ? { ...EMPTY, excluded: prev.store.excluded } : prev.store;
   const fields: Fields = opts.full ? {} : { ...prev.fields };
 
-  const res = await getJson<{ registrations?: Registration[] }>(`/api/sailor?${new URLSearchParams({ name })}`);
+  const qs = new URLSearchParams({ name });
+  for (const a of akaFor(name)) qs.append("aka", a);
+  const res = await getJson<{ registrations?: Registration[] }>(`/api/sailor?${qs}`);
   if (!res.ok || !res.body.registrations) throw new Error(res.body.error ?? `HTTP ${res.status}`);
   const key = (r: Registration) => `${r.regattaId}:${r.classId}`;
   // Re-fetch regattas whose whole-fleet data is missing (e.g. trimmed from storage).

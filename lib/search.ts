@@ -7,6 +7,8 @@ import { clubKey, clubQueryVariants, isAbbreviation } from "./clubs";
 import { escapeRe, parse, titleCase } from "./clubspot";
 import { searchRegattaNetwork } from "./regattanetwork";
 import { normalize } from "./standings";
+import { compact, distance, identityKey, nameSplits, nicknameOf, sameSailorBySail, sameSurname, surnameVariants, type Split } from "./names";
+import type { LevelId } from "./search-levels";
 
 import type { SearchType } from "./search-types";
 export { SEARCH_TYPES, type SearchType } from "./search-types";
@@ -22,6 +24,8 @@ export type SailorHit = {
   coach: boolean;
   /** How the name relates to the query: the person searched for, a near-miss, a similar first name, or just the same surname. */
   match: "exact" | "close" | "similar" | "surname";
+  /** Other ways this sailor's name was registered (the deeper search levels merge them). */
+  aka?: string[];
 };
 export type RegattaHit = {
   id: string;
@@ -48,6 +52,9 @@ export type BoatHit = {
 
 export type SearchResults = {
   q: string;
+  /** The search level that answered (after Auto's choice and any step up). */
+  level: LevelId;
+  fast: boolean;
   /** The sailor the query names (exact full name, or the closest spelling). */
   best: SailorHit | null;
   sailors: SailorHit[];
@@ -105,95 +112,207 @@ const SAIL_LIKE = /^[a-z]{0,3}\s?\d{2,6}$/i;
 const NON_RACING = /coach|spectator|withdrawn|removed|parent|volunteer|support boat/i;
 const isCoachClass = (row: RegRow) => /coach/i.test(row.boatClassObject?.name ?? "");
 
-function groupPeople(rows: RegRow[], firstFilter: string): SailorHit[] {
-  const people = new Map<string, SailorHit & { regattaIds: Set<string>; clubSet: Set<string>; classSet: Set<string> }>();
+/** A sailor while results are being gathered: sets are rolled up into a SailorHit at the end. */
+type Person = Omit<SailorHit, "regattas" | "clubs" | "classes" | "aka"> & {
+  first: string;
+  last: string;
+  regattaIds: Set<string>;
+  clubSet: Set<string>;
+  classSet: Set<string>;
+  sails: Set<string>;
+  spellings: Set<string>;
+};
+
+function groupPeople(rows: RegRow[]): Person[] {
+  const people = new Map<string, Person>();
   for (const r of rows) {
     const name = `${r.firstName ?? ""} ${r.lastName ?? ""}`.replace(/\s+/g, " ").trim();
     if (!name || !r.regattaObject?.startDate) continue;
     const key = normalize(name);
-    if (firstFilter && !normalize(r.firstName ?? "").startsWith(firstFilter)) continue;
-    const p = people.get(key) ?? {
+    const p: Person = people.get(key) ?? {
       name,
-      regattas: 0,
-      clubs: [],
+      first: (r.firstName ?? "").trim(),
+      last: (r.lastName ?? "").trim(),
       sail: "",
       lastRegatta: "",
       lastDate: "",
-      classes: [],
       coach: false,
-      match: "surname" as SailorHit["match"],
-      regattaIds: new Set<string>(),
-      clubSet: new Set<string>(),
-      classSet: new Set<string>(),
+      match: "surname",
+      regattaIds: new Set(),
+      clubSet: new Set(),
+      classSet: new Set(),
+      sails: new Set(),
+      spellings: new Set([name]),
     };
     p.regattaIds.add(r.regattaObject.objectId);
     if (r.regattaObject.clubObject?.name) p.clubSet.add(r.regattaObject.clubObject.name);
     if (r.boatClassObject?.name) p.classSet.add(r.boatClassObject.name.trim());
+    if (r.sailNumber != null && String(r.sailNumber).trim()) p.sails.add(String(r.sailNumber).trim().toUpperCase());
     if (isCoachClass(r)) p.coach = true;
     const date = r.regattaObject.startDate.iso;
     if (date > p.lastDate) {
       p.lastDate = date;
       p.lastRegatta = r.regattaObject.name ?? "";
       if (r.sailNumber) p.sail = String(r.sailNumber);
+      p.name = name;
+      p.first = (r.firstName ?? "").trim();
+      p.last = (r.lastName ?? "").trim();
     }
     people.set(key, p);
   }
-  return [...people.values()]
-    .map(({ regattaIds, clubSet, classSet, ...p }) => ({
-      ...p,
-      regattas: regattaIds.size,
-      clubs: [...clubSet].slice(0, 4),
-      classes: [...classSet].slice(0, 6),
-    }))
-    .sort((a, b) => b.regattas - a.regattas || b.lastDate.localeCompare(a.lastDate));
+  return [...people.values()];
 }
 
-/** Edit distance, for "Wil" vs "Will" or "Margo" vs "Margot". */
-function distance(a: string, b: string): number {
-  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = d[0];
-    d[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const t = d[j];
-      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = t;
+/** Fold `b` into `a`: one sailor written two ways. */
+function absorb(a: Person, b: Person) {
+  for (const x of b.regattaIds) a.regattaIds.add(x);
+  for (const x of b.clubSet) a.clubSet.add(x);
+  for (const x of b.classSet) a.classSet.add(x);
+  for (const x of b.sails) a.sails.add(x);
+  for (const x of b.spellings) a.spellings.add(x);
+  a.coach ||= b.coach;
+  if (b.lastDate > a.lastDate) {
+    a.lastDate = b.lastDate;
+    a.lastRegatta = b.lastRegatta;
+    if (b.sail) a.sail = b.sail;
+  }
+}
+
+const shares = (a: Set<string>, b: Set<string>) => [...a].some((x) => b.has(x));
+
+/** Spellings of one sailor (same two names in any order) that share a sail number or club. */
+function mergeSpellings(people: Person[]): Person[] {
+  const byKey = new Map<string, Person[]>();
+  for (const p of people) {
+    const k = identityKey(p.first, p.last);
+    byKey.set(k, [...(byKey.get(k) ?? []), p]);
+  }
+  const gone = new Set<Person>();
+  for (const group of byKey.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => b.regattaIds.size - a.regattaIds.size);
+    for (let i = 0; i < group.length; i++) {
+      const a = group[i];
+      if (gone.has(a)) continue;
+      for (const b of group.slice(i + 1)) {
+        if (gone.has(b)) continue;
+        if (shares(a.sails, b.sails) || shares(a.clubSet, b.clubSet)) {
+          absorb(a, b);
+          gone.add(b);
+        }
+      }
     }
   }
-  return d[b.length];
+  return people.filter((p) => !gone.has(p));
 }
 
-async function searchPeople(q: string): Promise<SailorHit[]> {
-  const tokens = q.trim().split(/\s+/).filter(Boolean);
-  if (!tokens.length || /^\d+$/.test(q.trim())) return [];
-  const first = tokens.length > 1 ? tokens[0] : "";
-  const last = tokens.length > 1 ? tokens.slice(1).join(" ") : tokens[0];
-  const variants = [...new Set([last, titleCase(last.toLowerCase()), last.toLowerCase(), last.toUpperCase()])];
-  const firstPrefix = first ? titleCase(first.slice(0, 3).toLowerCase()) : "";
-  const [named, surname, prefix] = await Promise.all([
-    // The person themselves: never crowded out by a common surname's other registrations.
-    first ? registrations({ lastName: { $in: variants }, firstName: { $regex: `^${escapeRe(firstPrefix)}` } }, 600) : [],
-    registrations({ lastName: { $in: variants } }),
-    registrations({ lastName: { $regex: `^${escapeRe(titleCase(last.toLowerCase()))}` } }, 200),
-  ]);
-  const seen = new Set<string>();
-  const rows = [...named, ...surname, ...prefix].filter((r) => !seen.has(r.objectId) && seen.add(r.objectId));
-  const people = groupPeople(rows, "");
-  if (!first) return people.slice(0, 40);
+const finish = ({ regattaIds, clubSet, classSet, sails: _s, spellings, first: _f, last: _l, ...p }: Person): SailorHit => ({
+  ...p,
+  regattas: regattaIds.size,
+  clubs: [...clubSet].slice(0, 4),
+  classes: [...classSet].slice(0, 6),
+  ...(spellings.size > 1 ? { aka: [...spellings].filter((n) => n !== p.name).slice(0, 6) } : {}),
+});
 
-  // Rank against the full name that was typed.
-  const wantFirst = normalize(first);
-  const wantLast = normalize(last);
-  for (const p of people) {
-    const [f, ...rest] = normalize(p.name).split(" ");
-    const l = rest.join(" ");
-    if (l !== wantLast && !l.endsWith(` ${wantLast}`)) continue;
-    if (f === wantFirst) p.match = "exact";
-    else if (f.startsWith(wantFirst) || wantFirst.startsWith(f)) p.match = "similar";
-    else if (wantFirst.length >= 4 && distance(f, wantFirst) <= (wantFirst.length >= 7 ? 2 : 1)) p.match = "close";
+const RANK = { exact: 0, close: 1, similar: 2, surname: 3 } as const;
+
+/** How a sailor's registered name relates to one reading of the query. */
+function grade(p: Person, s: Split, level: LevelId): SailorHit["match"] | null {
+  const pl = normalize(p.last);
+  const wl = normalize(s.last);
+  const deep = level === "gale" || level === "storm";
+  const lastOk = sameSurname(p.last, s.last) || pl.endsWith(` ${wl}`) || (deep && pl.startsWith(`${wl} `));
+  if (!lastOk) return null;
+  if (!s.first) return "surname";
+  const pf = compact(p.first);
+  const wf = compact(s.first);
+  if (!pf) return "surname";
+  if (pf === wf) return "exact";
+  if (deep && nicknameOf(pf, wf)) return "close";
+  if (pf.startsWith(wf) || wf.startsWith(pf)) return "similar";
+  if (level !== "breeze" && wf.length >= 4 && distance(pf, wf) <= (wf.length >= (deep ? 6 : 7) ? 2 : 1)) return "close";
+  return "surname";
+}
+
+async function searchPeople(q: string, level: LevelId, fast: boolean): Promise<Person[]> {
+  if (!q.trim() || /^\d+$/.test(q.trim())) return [];
+  const deep = level === "gale" || level === "storm";
+  const max = level === "storm";
+  const { splits } = nameSplits(q, deep, max);
+  if (!splits.length) return [];
+  const big = max ? 1000 : 400;
+
+  const lookups = (s: Split): Promise<RegRow[]>[] => {
+    const variants = surnameVariants(s.last, deep);
+    const firstToken = s.first.split(/[\s-]+/)[0] ?? "";
+    const prefix = firstToken.slice(0, deep ? 2 : 3);
+    const named = s.first
+      ? registrations({ lastName: { $in: variants }, firstName: { $regex: `^${escapeRe(prefix)}`, $options: "i" } }, 600)
+      : Promise.resolve([] as RegRow[]);
+    if (level === "breeze") return [s.first ? named : registrations({ lastName: { $in: variants } }, 200)];
+    return [
+      // The person themselves: never crowded out by a common surname's other registrations.
+      named,
+      registrations({ lastName: { $in: variants } }, big),
+      registrations({ lastName: { $regex: `^${escapeRe(titleCase(s.last.toLowerCase()))}` } }, max ? 400 : 200),
+    ];
+  };
+  const safe = (p: Promise<RegRow[]>) => p.catch(() => [] as RegRow[]);
+  const [main, ...more] = splits;
+  let rows: RegRow[];
+  if (fast || !more.length) {
+    // Fast: every reading of the name is looked up at once.
+    rows = (await Promise.all(splits.flatMap(lookups).map(safe))).flat();
+  } else {
+    // Normal: the name as typed first, then the other readings (gentler on Clubspot).
+    rows = (await Promise.all(lookups(main).map(safe))).flat();
+    rows.push(...(await Promise.all(more.flatMap(lookups).map(safe))).flat());
   }
-  const order = { exact: 0, close: 1, similar: 2, surname: 3 } as const;
-  return people.sort((a, b) => order[a.match] - order[b.match] || b.regattas - a.regattas).slice(0, 40);
+  const seen = new Set<string>();
+  rows = rows.filter((r) => !seen.has(r.objectId) && !!seen.add(r.objectId));
+  let people = groupPeople(rows);
+  if (deep) people = mergeSpellings(people);
+
+  for (const p of people) {
+    let best: SailorHit["match"] = "surname";
+    for (const s of splits) {
+      const g = grade(p, s, level);
+      if (g && RANK[g] < RANK[best]) best = g;
+    }
+    p.match = best;
+  }
+  people.sort((a, b) => RANK[a.match] - RANK[b.match] || b.regattaIds.size - a.regattaIds.size || b.lastDate.localeCompare(a.lastDate));
+
+  // Storm: look up the top match's sail numbers for registrations under other spellings.
+  if (max) {
+    const top = people.find((p) => p.match === "exact" || p.match === "close");
+    if (top?.sails.size) {
+      const sails = [...top.sails].slice(0, 3);
+      const byNumber = await Promise.all(
+        sails.flatMap((v) => [v, ...(/^\d+$/.test(v) ? [Number(v)] : [])]).map((v) =>
+          parse<{ results?: RegRow[] }>("classes/registrations", { _method: "GET", where: { sailNumber: v }, include: REG_INCLUDE, keys: REG_KEYS, limit: 80 }).then(
+            (r) => r.results ?? [],
+            () => [] as RegRow[],
+          ),
+        ),
+      );
+      const others = groupPeople(byNumber.flat().filter((r) => !seen.has(r.objectId)));
+      for (const o of others) {
+        if (normalize(o.name) === normalize(top.name)) {
+          absorb(top, o);
+          continue;
+        }
+        if (!sameSailorBySail(top, o)) continue;
+        const twin = people.find((p) => p !== top && normalize(p.name) === normalize(o.name));
+        if (twin) {
+          absorb(top, twin);
+          people = people.filter((p) => p !== twin);
+        }
+        absorb(top, o);
+      }
+    }
+  }
+  return people.slice(0, 40);
 }
 
 // ---------- boats ----------
@@ -290,16 +409,16 @@ async function searchClubspotRegattas(tokens: string[]): Promise<RegattaHit[]> {
 
 type ClubRow = Ptr & { name?: string; city?: string; state?: string; country?: string; subdomain?: string; customDomain?: string };
 
-async function searchClubs(q: string): Promise<ClubHit[]> {
+async function searchClubs(q: string, quick = false): Promise<ClubHit[]> {
   const variants = clubQueryVariants(q); // "California Yacht Club" ↔ "California YC"
   if (!variants.length) return [];
   const keys = "name,city,state,country,subdomain,customDomain";
   const find = (where: Record<string, unknown>, limit = 20) =>
     parse<{ results?: ClubRow[] }>("classes/clubs", { _method: "GET", where, keys, limit }).then((r) => r.results ?? [], () => []);
-  const abbr = isAbbreviation(q) ? normalize(q) : "";
+  const abbr = !quick && isAbbreviation(q) ? normalize(q) : "";
   const [byName, byKeyword, byInitials] = await Promise.all([
     Promise.all(variants.map((ws) => find({ name: { $regex: `^${escapeRe(titleCase(ws.join(" ")))}` } }))).then((x) => x.flat()),
-    Promise.all(variants.map((ws) => find({ keywords: { $all: ws } }))).then((x) => x.flat()),
+    quick ? Promise.resolve([] as ClubRow[]) : Promise.all(variants.map((ws) => find({ keywords: { $all: ws } }))).then((x) => x.flat()),
     // Initials are only a hint ("CYC" could be California, Columbia or Chicago YC), so these are labelled as possible matches.
     abbr
       ? find({ name: { $regex: `^${[...abbr].map((c) => `${c}[a-z.']*`).join("\\s+(?:of\\s+|the\\s+)?")}\\b`, $options: "i" } }, 30)
@@ -334,13 +453,21 @@ async function searchClubs(q: string): Promise<ClubHit[]> {
 
 // ---------- everything ----------
 
-export async function search(q: string, type: SearchType = "all"): Promise<SearchResults> {
+export type SearchOptions = { level?: LevelId; fast?: boolean };
+
+// How long each source may take, by level; Fast halves the wait for slow sources.
+const BUDGET: Record<LevelId, number> = { breeze: 7000, gust: 9000, gale: 12000, storm: 16000 };
+
+export async function search(q: string, type: SearchType = "all", opts: SearchOptions = {}): Promise<SearchResults> {
   const t0 = Date.now();
+  const level = opts.level ?? "gust";
+  const fast = !!opts.fast;
+  const budget = fast ? Math.round(BUDGET[level] * 0.6) : BUDGET[level];
   const tokens = words(q);
   const want = (k: SearchType) => type === "all" || type === k;
   const sources: { name: string; ok: boolean }[] = [];
   // Each source reports whether it answered in time; a slow or failing source never blocks the rest.
-  const guard = <T,>(name: string, p: Promise<T>, fallback: T, ms = 9000): Promise<T> => {
+  const guard = <T,>(name: string, p: Promise<T>, fallback: T, ms = budget): Promise<T> => {
     let done = false;
     return within(
       p.then((v) => {
@@ -357,9 +484,10 @@ export async function search(q: string, type: SearchType = "all"): Promise<Searc
   };
 
   const [people, csRegattas, rnRegattas, clubs, boats] = await Promise.all([
-    want("sailors") || want("coaches") ? guard("Clubspot sailors", searchPeople(q), [] as SailorHit[]) : [],
+    want("sailors") || want("coaches") ? guard("Clubspot sailors", searchPeople(q, level, fast).then((ps) => ps.map(finish)), [] as SailorHit[]) : [],
     want("regattas") ? guard("Clubspot regattas", searchClubspotRegattas(tokens), [] as RegattaHit[]) : [],
-    want("regattas")
+    // Breeze sticks to Clubspot; Regatta Network is a slower outside site.
+    want("regattas") && level !== "breeze"
       ? guard(
           "Regatta Network",
           searchRegattaNetwork(tokens).then((events) =>
@@ -377,13 +505,14 @@ export async function search(q: string, type: SearchType = "all"): Promise<Searc
             ),
           ),
           [] as RegattaHit[],
+          fast ? 4000 : budget,
         )
       : [],
-    want("clubs") ? guard("Clubspot clubs", searchClubs(q), [] as ClubHit[]) : [],
+    want("clubs") ? guard("Clubspot clubs", searchClubs(q, level === "breeze"), [] as ClubHit[]) : [],
     // Boat-name / sail-number lookups aren't indexed on Clubspot: cap them.
     // Boat-name lookups are slow on Clubspot (unindexed), so "Everything" only checks sail numbers.
     type === "boats" || (type === "all" && SAIL_LIKE.test(q.trim()))
-      ? guard("Clubspot boats", searchBoats(q), [] as BoatHit[], type === "boats" ? 9000 : 6000)
+      ? guard("Clubspot boats", searchBoats(q), [] as BoatHit[], type === "boats" ? budget : Math.min(budget, 6000))
       : [],
   ]);
 
@@ -393,6 +522,8 @@ export async function search(q: string, type: SearchType = "all"): Promise<Searc
   const best = want("sailors") ? (racers.find((p) => p.match === "exact") ?? racers.find((p) => p.match === "close") ?? null) : null;
   return {
     q,
+    level,
+    fast,
     best,
     sailors: want("sailors") ? racers.filter((p) => p !== best) : [],
     coaches: want("coaches") ? people.filter((p) => p.coach) : [],

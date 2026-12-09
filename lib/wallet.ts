@@ -5,7 +5,7 @@
 // choosing a plan activates it immediately (demo mode).
 
 import { useSyncExternalStore } from "react";
-import { CREDITS_PER_SEARCH, FREE_CREDITS, PLANS, type PlanId } from "./plans";
+import { CREDITS_PER_SEARCH, FREE_CREDITS, PLANS, planId, type PlanId } from "./plans";
 
 export type Wallet = {
   plan: PlanId;
@@ -28,6 +28,7 @@ function read(): Wallet {
   try {
     const raw = localStorage.getItem(KEY);
     const w: Wallet = raw ? { ...DEFAULT, ...JSON.parse(raw) } : DEFAULT;
+    w.plan = planId(w.plan);
     // Monthly renewal: allowances reset (they don't roll over).
     if (w.renewsAt && Date.now() >= Date.parse(w.renewsAt) && w.plan !== "free") {
       let next = new Date(w.renewsAt);
@@ -80,6 +81,9 @@ export function useWallet(): Wallet {
 }
 
 export const canAfford = (w: Wallet, cost = CREDITS_PER_SEARCH) => w.credits == null || w.credits >= cost;
+
+/** Credits left right now (null = unlimited). */
+export const balance = (): number | null => read().credits;
 
 /** Spend credits; returns false (and spends nothing) if the balance is too low. */
 export function spend(cost = CREDITS_PER_SEARCH): boolean {

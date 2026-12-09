@@ -9,6 +9,7 @@ import { PLANS } from "@/lib/plans";
 import type { ClubHit } from "@/lib/search";
 import { supabaseReady } from "@/lib/supabase/config";
 import { choosePlan } from "@/lib/wallet";
+import { Select } from "@/components/ui/Select";
 
 type Step = "club" | "subscribe" | "verify" | "invite" | "done";
 const STEPS: [Step, string][] = [
@@ -191,7 +192,7 @@ function ClubStep({ value, onPick }: { value: { name: string; id: string | null 
     <section className="ts-panel">
       <h2>Which club or team is this for?</h2>
       <p className="muted">Pick it from Clubspot so we can pull your team&rsquo;s results automatically.</p>
-      <label className="rc-search ts-search">
+      <label className="tm-search ts-search">
         <Search aria-hidden />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Annapolis Yacht Club" autoFocus aria-label="Club name" />
       </label>
@@ -241,14 +242,10 @@ function VerifyStep({ orgId, onDone }: { orgId: string; onDone: () => void }) {
         <li>Tell us how to confirm it: your club email address, a staff page listing you, or the club office&rsquo;s contact.</li>
         <li>We check and you get a message in your inbox.</li>
       </ol>
-      <label>
-        Your role
-        <select value={role} onChange={(e) => setRole(e.target.value)}>
-          {ROLES.map((r) => (
-            <option key={r}>{r}</option>
-          ))}
-        </select>
-      </label>
+      <div className="field">
+        <span>Your role</span>
+        <Select className="block" label="Your role" value={role} onChange={setRole} options={ROLES.map((r) => ({ value: r, label: r }))} />
+      </div>
       <label>
         How can we confirm it?
         <textarea required rows={3} maxLength={860} value={note} onChange={(e) => setNote(e.target.value)} placeholder="I'm listed on ayc.org/junior-sailing; club office: (410) 555-0100" />
@@ -298,7 +295,7 @@ export function InviteStep({ orgId, onDone, compact }: { orgId: string; onDone?:
         <>
           <h2>Invite your team</h2>
           <p className="muted">
-            People who already have an account get the invitation in their MySailingStats inbox. Everyone else gets an email with a link to join.
+            People who already have an account get the invitation in their sailingstats.com inbox. Everyone else gets an email with a link to join.
           </p>
         </>
       )}
@@ -309,15 +306,21 @@ export function InviteStep({ orgId, onDone, compact }: { orgId: string; onDone?:
         <textarea rows={compact ? 3 : 5} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder={"Margot McGeagh <margot@example.com>\nparent@example.com"} />
         {invites.length > 0 && <small className="muted">{invites.length} invitation{invites.length === 1 ? "" : "s"}</small>}
       </label>
-      <label>
-        Invite as
-        <select value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
-          <option value="sailor">Sailors</option>
-          <option value="parent">Parents</option>
-          <option value="coach">Coaches</option>
-          <option value="admin">Membership admins</option>
-        </select>
-      </label>
+      <div className="field">
+        <span>Invite as</span>
+        <Select
+          className="block"
+          label="Invite as"
+          value={role}
+          onChange={setRole}
+          options={[
+            { value: "sailor", label: "Sailors" },
+            { value: "parent", label: "Parents" },
+            { value: "coach", label: "Coaches" },
+            { value: "admin", label: "Membership admins", hint: "Can invite people and approve verifications" },
+          ]}
+        />
+      </div>
       <label>
         Sailors without an email (added to the roster for rankings), one name per line
         <textarea rows={compact ? 2 : 3} value={names} onChange={(e) => setNames(e.target.value)} placeholder="First Last, as in race results" />

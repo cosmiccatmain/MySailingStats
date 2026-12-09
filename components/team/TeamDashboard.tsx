@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase/client";
 import { supabaseReady } from "@/lib/supabase/config";
 import { improvingQuickest, pickReasons, rankBySpeed, topPicks, type MemberStats } from "@/lib/team-metrics";
 import { InviteStep } from "./TeamSetup";
+import { Select } from "@/components/ui/Select";
 
 type Org = { id: string; name: string; plan: "team" | "teamplus" | "club"; subscription_status: string; verified: boolean; clubspot_club_id: string | null };
 type Member = { id: string; user_id: string | null; email: string | null; sailor_name: string | null; role: "admin" | "coach" | "sailor" | "parent"; status: "invited" | "active" | "declined"; created_at: string };
@@ -147,7 +148,7 @@ function OrgView({ org, isAdmin, all, onSwitch, initialTab }: { org: Org; isAdmi
   ];
 
   return (
-    <div className="rc team">
+    <div className="tm team">
       <header className="dash-head">
         <div className="dash-id">
           <span className="avatar" aria-hidden>
@@ -177,13 +178,7 @@ function OrgView({ org, isAdmin, all, onSwitch, initialTab }: { org: Org; isAdmi
         </div>
         <div className="row" style={{ flexWrap: "wrap" }}>
           {all.length > 1 && (
-            <select className="compact" value={org.id} onChange={(e) => onSwitch(e.target.value)} aria-label="Team">
-              {all.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
+            <Select size="sm" label="Team" value={org.id} onChange={onSwitch} options={all.map((o) => ({ value: o.id, label: o.name }))} />
           )}
           {isAdmin && (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => (setInviteOpen(true), setTab("members"))}>
@@ -209,7 +204,7 @@ function OrgView({ org, isAdmin, all, onSwitch, initialTab }: { org: Org; isAdmi
       </nav>
 
       {loading > 0 && (tab === "overview" || tab === "rankings") && (
-        <div className="rc-loading" role="status">
+        <div className="tm-loading" role="status">
           <div className="loadbar indeterminate">
             <span />
           </div>
@@ -250,7 +245,7 @@ function Overview({ list, members, onRankings }: { list: MemberStats[]; members:
   const avg = withSpeed.length ? Math.round(withSpeed.reduce((s, m) => s + m.speed!, 0) / withSpeed.length) : null;
   const recent = list.filter((m) => m.lastDate && Date.now() - Date.parse(m.lastDate) < 45 * 864e5).length;
   if (members && !list.length && !members.some((m) => m.sailor_name))
-    return <p className="rc-empty">Add sailors to the roster to see rankings, top picks and who&rsquo;s improving.</p>;
+    return <p className="tm-empty">Add sailors to the roster to see rankings, top picks and who&rsquo;s improving.</p>;
   return (
     <div className="tab-panel">
       <section className="kpis">
@@ -357,7 +352,7 @@ function Rankings({ list }: { list: MemberStats[] }) {
         </div>
         <span className="muted small">Speed = share of the fleet beaten, weighted by fleet level (Green counts less than Championship).</span>
       </div>
-      <div className="table-wrap rc-table">
+      <div className="table-wrap tm-table">
         <table>
           <thead>
             <tr>
@@ -376,7 +371,7 @@ function Rankings({ list }: { list: MemberStats[] }) {
               <tr key={m.name}>
                 <td className="num muted">{m.speed == null ? "–" : i + 1}</td>
                 <td>
-                  <Link className="rc-who" href={dash(m.name)}>
+                  <Link className="tm-who" href={dash(m.name)}>
                     <b>
                       {m.name}
                       <VerifiedBadge name={m.name} size={15} />
@@ -385,11 +380,11 @@ function Rankings({ list }: { list: MemberStats[] }) {
                   </Link>
                 </td>
                 <td className="num">
-                  <span className="rc-score">
+                  <span className="tm-score">
                     <b>{m.speed ?? "—"}</b>
                   </span>
                   {m.speed != null && (
-                    <span className="meter rc-meter" aria-hidden>
+                    <span className="meter tm-meter" aria-hidden>
                       <span style={{ width: `${(m.speed / max) * 100}%` }} />
                     </span>
                   )}
@@ -399,7 +394,7 @@ function Rankings({ list }: { list: MemberStats[] }) {
                   {m.improvement == null ? (
                     "—"
                   ) : (
-                    <span className={`rc-trend ${m.improvement >= 0 ? "up" : "down"}`}>
+                    <span className={`tm-trend ${m.improvement >= 0 ? "up" : "down"}`}>
                       {m.improvement >= 0 ? <ArrowUpRight aria-hidden /> : <ArrowDownRight aria-hidden />}
                       {Math.abs(Math.round(m.improvement))}
                     </span>
@@ -412,7 +407,7 @@ function Rankings({ list }: { list: MemberStats[] }) {
             ))}
           </tbody>
         </table>
-        {!ranked.length && <p className="rc-empty">No sailors on the roster yet.</p>}
+        {!ranked.length && <p className="tm-empty">No sailors on the roster yet.</p>}
       </div>
     </div>
   );
@@ -488,7 +483,7 @@ function Members({
                       <tr key={m.id}>
                         <td>
                           {m.sailor_name ? (
-                            <Link className="rc-who" href={dash(m.sailor_name)}>
+                            <Link className="tm-who" href={dash(m.sailor_name)}>
                               <b>
                                 {m.sailor_name}
                                 <VerifiedBadge name={m.sailor_name} size={15} />
@@ -496,7 +491,7 @@ function Members({
                               <span>{m.email ?? (m.user_id ? "Has an account" : "Roster only")}</span>
                             </Link>
                           ) : (
-                            <span className="rc-who">
+                            <span className="tm-who">
                               <b>{m.email ?? "Member"}</b>
                             </span>
                           )}
@@ -504,13 +499,13 @@ function Members({
                         <td className="hide-sm muted">{s?.speed != null ? `Speed ${s.speed}` : ""}</td>
                         <td>
                           {isAdmin && m.status === "active" ? (
-                            <select className="compact" value={m.role} onChange={(e) => update(m, e.target.value as Member["role"])} aria-label="Role">
-                              {Object.entries(ROLE_NAME).map(([k, v]) => (
-                                <option key={k} value={k}>
-                                  {v}
-                                </option>
-                              ))}
-                            </select>
+                            <Select
+                              size="sm"
+                              label="Role"
+                              value={m.role}
+                              onChange={(v) => update(m, v)}
+                              options={(Object.keys(ROLE_NAME) as Member["role"][]).map((k) => ({ value: k, label: ROLE_NAME[k] }))}
+                            />
                           ) : (
                             <span className="muted">{m.status === "invited" ? `Invited ${fmtDate(m.created_at)}` : ROLE_NAME[m.role]}</span>
                           )}

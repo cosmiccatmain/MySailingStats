@@ -1,5 +1,14 @@
 // Brand mark: a sprit sail over a pram hull (an Optimist), drawn in the current text colour.
 
+/** "sailingstats.com", with the .com set lighter. */
+export function Wordmark() {
+  return (
+    <span className="wordmark">
+      sailingstats<span className="tld">.com</span>
+    </span>
+  );
+}
+
 export function Logo() {
   return (
     <svg viewBox="0 0 32 32" aria-hidden fill="currentColor">

@@ -16,7 +16,6 @@ export function priceFor(plan: PlanId): string | null {
     parent: process.env.STRIPE_PRICE_PARENT,
     platinum: process.env.STRIPE_PRICE_PLATINUM,
     coach: process.env.STRIPE_PRICE_COACH,
-    recruiter: process.env.STRIPE_PRICE_RECRUITER,
     team: process.env.STRIPE_PRICE_TEAM,
     teamplus: process.env.STRIPE_PRICE_TEAMPLUS,
   };
@@ -31,4 +30,6 @@ export function statusOf(s: Stripe.Subscription.Status): "active" | "past_due" |
   return "incomplete";
 }
 
-export const siteUrl = (req: Request) => process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin;
+/** Where emails and Stripe send people back to: the real domain in production, this deployment otherwise. */
+export const siteUrl = (req: Request) =>
+  process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_ENV === "production" ? "https://www.sailingstats.com" : new URL(req.url).origin);

@@ -1,3 +1,4 @@
+-- probe: to_regclass('public.sailor_claims') is not null
 -- MySailingStats: accounts, profile claiming and popular searches.
 -- Run once: Supabase dashboard → SQL Editor → paste this file → Run
 -- (or `supabase db push` with the Supabase CLI).

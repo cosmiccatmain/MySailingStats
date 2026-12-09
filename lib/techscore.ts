@@ -11,7 +11,7 @@ const DAY = 86400;
 
 async function html(url: string, revalidate = DAY / 4): Promise<string> {
   const res = await fetch(url, {
-    headers: { "user-agent": "MySailingStats/1.0 (+https://mysailingstats.vercel.app)" },
+    headers: { "user-agent": "SailingStats/1.0 (+https://sailingstats.com)" },
     // Next.js caches these per URL; finished regattas and old seasons never change.
     next: { revalidate },
   } as RequestInit);

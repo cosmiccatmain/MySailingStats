@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { finishPct, scoreResults } from "./recruit";
 import { levelOf, nameYear, parseRegattaSailors, parseRoster, parseSailor, parseSchools, parseSeason, recentSeasons } from "./techscore";
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), "utf8");
@@ -86,17 +85,4 @@ test("college roster", () => {
   const r = parseRoster(fx("ts-roster.html"));
   assert.equal(r.length, 6);
   assert.deepEqual(r[1], { slug: "griggs-diemar", name: "Griggs Diemar", year: 2025 });
-});
-
-test("recruit score rewards strong finishes at bigger events", () => {
-  assert.equal(finishPct(1, 18), 1);
-  assert.equal(finishPct(18, 18), 0);
-  const d = "2026-05-01";
-  const nat = scoreResults([{ date: d, level: "national", rank: 2, teams: 20 }, { date: d, level: "national", rank: 3, teams: 20 }]);
-  const local = scoreResults([{ date: d, level: "invitational", rank: 2, teams: 20 }, { date: d, level: "invitational", rank: 3, teams: 20 }]);
-  assert.ok(nat.score > local.score);
-  // One result shouldn't outrank a long consistent record.
-  const one = scoreResults([{ date: d, level: "national", rank: 1, teams: 20 }]);
-  const many = scoreResults(Array.from({ length: 8 }, () => ({ date: d, level: "national" as const, rank: 2, teams: 20 })));
-  assert.ok(many.score > one.score);
 });

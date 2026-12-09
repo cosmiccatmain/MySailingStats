@@ -8,21 +8,16 @@ test("first sign-in keeps this browser's state", () => {
   assert.deepEqual(mergeAppState(local, null), local);
 });
 
-test("the account wins for plan and sailor; boards are merged", () => {
-  const local = {
-    wallet: { plan: "free" },
-    profile: { name: "Someone Else" },
-    recruit: { program: { name: "Local Program" }, board: { a: { stage: "Watching" }, b: { stage: "Visit" } } },
-  };
-  const server = {
-    wallet: { plan: "recruiter" },
-    recruit: { program: { name: "Stanford University" }, board: { b: { stage: "Offer" }, c: { stage: "Contacted" } } },
-  };
+test("the account wins key by key and fills gaps from this browser", () => {
+  const local = { wallet: { plan: "free" }, profile: { name: "Someone Else" }, search: { level: "auto", fast: false } };
+  const server = { wallet: { plan: "coach" }, search: { level: "gale", fast: true } };
   const m = mergeAppState(local, server);
-  assert.deepEqual(m.wallet, { plan: "recruiter" });
+  assert.deepEqual(m.wallet, { plan: "coach" });
+  assert.deepEqual(m.search, { level: "gale", fast: true });
   assert.deepEqual(m.profile, { name: "Someone Else" }, "falls back to this browser when the account has none");
-  const r = m.recruit as { program: { name: string }; board: Record<string, { stage: string }> };
-  assert.equal(r.program.name, "Stanford University");
-  assert.deepEqual(Object.keys(r.board).sort(), ["a", "b", "c"]);
-  assert.equal(r.board.b.stage, "Offer");
+});
+
+test("retired keys from old saves are dropped", () => {
+  const m = mergeAppState({ wallet: { plan: "free" } }, { wallet: { plan: "parent" }, recruit: { board: {} } } as never);
+  assert.deepEqual(Object.keys(m), ["wallet"]);
 });

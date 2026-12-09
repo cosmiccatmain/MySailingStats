@@ -1,4 +1,4 @@
-# My Sailing Stats
+# sailingstats.com
 
 **The global sailing search.** Search regattas, sailors, boats, coaches and clubs from one box, then open
 any sailor's full dashboard: every regatta and race, fleet-strength ratings, Multi Compare and club team

@@ -1,7 +1,7 @@
 "use client";
 
-// Appearance: follow the system, or force light or dark. Stored per browser and
-// applied before first paint by THEME_SCRIPT (see app/layout.tsx).
+// Appearance: light (the default), dark, or follow the system. Stored per
+// browser and applied before first paint by THEME_SCRIPT (see app/layout.tsx).
 
 import { useSyncExternalStore } from "react";
 
@@ -10,20 +10,20 @@ const KEY = "mss:theme";
 const EVENT = "mss:theme";
 
 /** Runs inline in <head> so the page never flashes the wrong theme. */
-export const THEME_SCRIPT = `try{var t=localStorage.getItem("${KEY}");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+export const THEME_SCRIPT = `try{var t=localStorage.getItem("${KEY}"),r=document.documentElement;if(t==="dark")r.dataset.theme="dark";else if(t==="system")delete r.dataset.theme;else r.dataset.theme="light"}catch(e){}`;
 
 function read(): ThemeChoice {
   try {
     const t = localStorage.getItem(KEY);
-    return t === "light" || t === "dark" ? t : "system";
+    return t === "dark" || t === "system" ? t : "light";
   } catch {
-    return "system";
+    return "light";
   }
 }
 
 export function setTheme(t: ThemeChoice) {
   try {
-    if (t === "system") localStorage.removeItem(KEY);
+    if (t === "light") localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, t);
   } catch {
     /* storage blocked: still apply for this page view */
@@ -47,5 +47,5 @@ function subscribe(cb: () => void) {
 }
 
 export function useTheme(): ThemeChoice {
-  return useSyncExternalStore(subscribe, read, () => "system");
+  return useSyncExternalStore(subscribe, read, () => "light");
 }

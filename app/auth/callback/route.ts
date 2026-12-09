@@ -1,8 +1,18 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { supabaseServer } from "@/lib/supabase/server";
+import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
 const safe = (next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/account");
+
+/** Site admins are listed by email in the ADMIN_EMAILS setting (comma-separated) in Vercel. */
+async function promoteAdmin(sb: NonNullable<Awaited<ReturnType<typeof supabaseServer>>>) {
+  const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!admins.length) return;
+  const { data } = await sb.auth.getUser();
+  const email = data.user?.email?.toLowerCase();
+  if (!data.user || !email || !data.user.email_confirmed_at || !admins.includes(email)) return;
+  await supabaseAdmin()?.from("profiles").update({ is_admin: true }).eq("id", data.user.id);
+}
 
 // Where Supabase sends people back after Google sign-in, email confirmation,
 // magic links and password resets.
@@ -21,6 +31,7 @@ export async function GET(req: Request) {
       ? await sb.auth.verifyOtp({ token_hash: tokenHash, type })
       : { error: new Error(url.searchParams.get("error_description") ?? "That link is missing its sign-in code.") };
 
+  if (!error) await promoteAdmin(sb).catch(() => {});
   if (error) {
     const back = new URL("/login", url.origin);
     back.searchParams.set("error", error.message);

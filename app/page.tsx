@@ -161,19 +161,18 @@ export default async function Home() {
 
         <section className="band coach-band">
           <div>
-            <h2>For college and club coaches</h2>
+            <h2>For coaches and club teams</h2>
             <p className="band-lead">
-              Recruiter ranks every high school sailor racing C420s, FJs and Z420s by class year, school and district, from two years of
-              championship results on Techscore. It knows the team you coach: your roster by class year, the high schools it came from and
-              the talent near you.
+              Team dashboards rank your sailors slowest to fastest, pick your strongest lineup and show who is improving quickest. Invite the
+              whole team by email or in-app, and your club&rsquo;s sailors verify through you.
             </p>
           </div>
           <div className="coach-cta">
-            <Link className="btn btn-primary btn-lg" href="/recruit">
-              Open Recruiter
+            <Link className="btn btn-primary btn-lg" href="/team/setup">
+              Set up your team
             </Link>
             <Link className="btn btn-ghost btn-lg" href="/pricing?for=enterprise">
-              Coach plans
+              Team plans
             </Link>
           </div>
         </section>

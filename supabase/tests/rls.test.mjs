@@ -2,13 +2,14 @@
 // Supabase's auth schema and roles, then checks the security rules. `npm run test:db`
 import { PGlite } from '@electric-sql/pglite';
 import { readdirSync, readFileSync } from 'node:fs';
+import { migrate } from '../../scripts/migrate.mjs';
 const db = new PGlite();
 const ok = (m) => console.log('  ok  ', m);
 const bad = (m) => { console.log('  FAIL', m); process.exitCode = 1; };
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create schema auth;
-  create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
+  create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema public, auth to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
@@ -17,9 +18,27 @@ await db.exec(`
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 `);
-const dir = new URL('../migrations/', import.meta.url);
-for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
-ok('migration applied');
+// Through the same runner the production build uses (scripts/migrate.mjs).
+const adapter = (d) => ({ exec: (sql) => d.exec(sql), query: (sql, params) => d.query(sql, params) });
+const quiet = () => {};
+const first = await migrate(adapter(db), { log: quiet });
+first.length === readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).length ? ok(`runner applied ${first.length} migrations`) : bad('runner: ' + first.join());
+(await migrate(adapter(db), { log: quiet })).length === 0 ? ok('runner is idempotent (second run applies nothing)') : bad('runner re-applied');
+// Pasted into the SQL editor by hand, then the runner: recorded, not run twice.
+{
+  const hand = new PGlite();
+  await hand.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;`).catch(() => {});
+  await hand.exec(`create schema auth; create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz);
+    create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;`);
+  const dir = new URL('../migrations/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+  for (const f of files.slice(0, 2)) await hand.exec(readFileSync(new URL(f, dir), 'utf8'));
+  const logs = [];
+  const ran = await migrate(adapter(hand), { log: (m) => logs.push(m) });
+  ran.length === files.length - 2 && logs.filter((l) => l.includes('already in the database')).length === 2
+    ? ok('hand-applied migrations are recorded, newer ones run')
+    : bad('probe: ' + JSON.stringify({ ran, logs }));
+}
 const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222', C = '33333333-3333-3333-3333-333333333333';
 await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1,'a@x.com','{"display_name":"Alex","account_type":"parent"}'),($2,'b@x.com','{"account_type":"hacker"}'),($3,'c@x.com','{}')`, [A, B, C]);
 const p = await db.query(`select id, display_name, account_type, email from public.profiles order by id`);

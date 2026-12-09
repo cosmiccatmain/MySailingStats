@@ -3,6 +3,9 @@
 import { ArrowRight, Mic, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { SearchLevel } from "./SearchLevel";
+import { Select } from "@/components/ui/Select";
+import { useSearchPref } from "@/lib/search-pref";
 import { SEARCH_TYPES, type SearchType } from "@/lib/search-types";
 
 type Recognition = {
@@ -15,8 +18,11 @@ type Recognition = {
 };
 type SRWindow = { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
+const TYPE_OPTIONS = SEARCH_TYPES.map(([value, label]) => ({ value, label }));
+
 export function SearchBox(props: { initialQuery?: string; initialType?: SearchType; autoFocus?: boolean; compact?: boolean }) {
   const router = useRouter();
+  const pref = useSearchPref();
   const [q, setQ] = useState(props.initialQuery ?? "");
   const [type, setType] = useState<SearchType>(props.initialType ?? "all");
   const [listening, setListening] = useState(false);
@@ -33,7 +39,9 @@ export function SearchBox(props: { initialQuery?: string; initialType?: SearchTy
   const go = (query = q) => {
     const v = query.trim();
     if (v.length < 2) return;
-    router.push(`/search?${new URLSearchParams({ q: v, ...(type !== "all" ? { type } : {}) })}`);
+    const params = new URLSearchParams({ q: v, ...(type !== "all" ? { type } : {}), level: pref.level });
+    if (pref.fast) params.set("fast", "1");
+    router.push(`/search?${params}`);
   };
 
   const voice = () => {
@@ -54,6 +62,22 @@ export function SearchBox(props: { initialQuery?: string; initialType?: SearchTy
     setListening(true);
     r.start();
   };
+
+  // The type and level controls sit inside the bar on wide screens and under it on phones.
+  const tools = (where: "in-pill" | "below") => (
+    <div className={`search-tools ${where}`}>
+      <Select
+        variant={where === "below" ? "outline" : "ghost"}
+        size={where === "below" ? "sm" : "md"}
+        label="Search in"
+        value={type}
+        onChange={setType}
+        options={TYPE_OPTIONS}
+        align={where === "below" ? "start" : "end"}
+      />
+      <SearchLevel q={q} type={type} variant={where === "below" ? "outline" : "ghost"} />
+    </div>
+  );
 
   return (
     <div className={`search${props.compact ? " compact" : ""}`}>
@@ -76,13 +100,7 @@ export function SearchBox(props: { initialQuery?: string; initialType?: SearchTy
           autoComplete="off"
           spellCheck={false}
         />
-        <select value={type} onChange={(e) => setType(e.target.value as SearchType)} aria-label="Search in">
-          {SEARCH_TYPES.map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
-        </select>
+        {tools("in-pill")}
         {canVoice && (
           <button type="button" className={`icon-btn${listening ? " listening" : ""}`} onClick={voice} aria-label={listening ? "Stop listening" : "Search by voice"}>
             <Mic aria-hidden />
@@ -92,6 +110,7 @@ export function SearchBox(props: { initialQuery?: string; initialType?: SearchTy
           <ArrowRight aria-hidden />
         </button>
       </form>
+      {tools("below")}
     </div>
   );
 }

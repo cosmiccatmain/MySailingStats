@@ -1,16 +1,15 @@
 "use client";
 
 // The signed-in account in the browser: who is signed in, their profile, and
-// keeping the plan, saved sailor and recruiting board in sync with it.
+// keeping the plan, saved sailor and search level in sync with it.
 
 import type { User } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
 import { SYNCED_KEYS, mergeAppState, type AppState, type SyncedKey } from "./account-state";
-import { reloadRecruit } from "./recruit-store";
 import { supabase } from "./supabase/client";
 import { supabaseReady } from "./supabase/config";
 import { stripeBilling } from "./billing-mode";
-import type { PlanId } from "./plans";
+import { planId, type PlanId } from "./plans";
 import { choosePlan, reloadWallet } from "./wallet";
 
 export type AccountType = "sailor" | "parent" | "coach" | "club";
@@ -59,7 +58,7 @@ function writeLocal(s: AppState) {
     }
   }
   reloadWallet();
-  reloadRecruit();
+  window.dispatchEvent(new Event("mss:search-sync"));
   window.dispatchEvent(new Event("mss:profile"));
 }
 
@@ -99,7 +98,8 @@ async function pullAndMerge(user: User) {
   try {
     const { data } = await sb.from("profiles").select("id, email, display_name, account_type, home_club, is_admin, plan, app_state").eq("id", user.id).maybeSingle();
     if (data) {
-      const { app_state, ...profile } = data as Profile & { app_state: AppState };
+      const { app_state, ...raw } = data as Profile & { app_state: AppState };
+      const profile = { ...raw, plan: planId(raw.plan) };
       set({ profile });
       const merged = mergeAppState(readLocal(), app_state);
       // An approved "this is me" claim becomes the saved sailor on a new browser.
@@ -142,7 +142,7 @@ function start() {
     }
     if (!user) lastUser = null;
   });
-  for (const ev of ["mss:wallet", "mss:recruit", "mss:profile"]) window.addEventListener(ev, schedulePush);
+  for (const ev of ["mss:wallet", "mss:profile", "mss:search"]) window.addEventListener(ev, schedulePush);
 }
 
 export function useAccount(): AccountState {
@@ -161,7 +161,7 @@ export async function refreshProfile() {
   const sb = supabase();
   if (!sb || !state.user) return;
   const { data } = await sb.from("profiles").select("id, email, display_name, account_type, home_club, is_admin, plan").eq("id", state.user.id).maybeSingle();
-  if (data) set({ profile: data as Profile });
+  if (data) set({ profile: { ...(data as Profile), plan: planId((data as Profile).plan) } });
 }
 
 export async function signOut() {

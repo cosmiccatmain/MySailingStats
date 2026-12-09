@@ -17,7 +17,7 @@ for (const [name, url] of Object.entries(PHOTOS)) {
   if (existsSync(file)) continue;
   try {
     const res = await fetch(url, {
-      headers: { "User-Agent": "MySailingStats/1.0 (https://mysailingstats.vercel.app; build-time photo fetch)" },
+      headers: { "User-Agent": "SailingStats/1.0 (https://sailingstats.com; build-time photo fetch)" },
       signal: AbortSignal.timeout(20000),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

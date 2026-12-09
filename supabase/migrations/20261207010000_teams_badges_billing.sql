@@ -1,3 +1,4 @@
+-- probe: to_regclass('public.orgs') is not null
 -- MySailingStats: team subscriptions, invites, the in-app inbox, verified
 -- badges, profile views and billing. Run after 20261207000000_accounts_and_claims.sql.
 

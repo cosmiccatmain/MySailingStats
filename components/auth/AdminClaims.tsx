@@ -51,7 +51,7 @@ export function AdminClaims() {
     return (
       <section className="auth">
         <h1>Admins only</h1>
-        <p className="muted">This page is for MySailingStats admins.</p>
+        <p className="muted">This page is for sailingstats.com admins.</p>
       </section>
     );
 

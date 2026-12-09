@@ -146,7 +146,7 @@ export function LoginForm() {
           ? "Save your plan and sailors across devices, and claim your sailing profile."
           : mode === "reset"
             ? "We'll email you a link to choose a new password."
-            : "Your plan, saved sailors and recruiting board follow you to any device."}
+            : "Your plan, saved sailor and search settings follow you to any device."}
       </p>
 
       {mode !== "reset" && (
@@ -187,7 +187,7 @@ export function LoginForm() {
                   Verify {type === "parent" ? "your sailor" : "your profile"} <BadgeCheck className="legend-check" aria-hidden />
                 </legend>
                 <p className="small muted">
-                  Verified sailors get a blue check across MySailingStats. We match the sail number and team against race results.
+                  Verified sailors get a blue check across sailingstats.com. We match the sail number and team against race results.
                 </p>
                 {!later && (
                   <>

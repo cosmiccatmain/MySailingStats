@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
         destination: "/dashboard?name=:name",
         permanent: false,
       },
+      // The Recruiter plan was retired; old links land on team plans.
+      { source: "/recruit/:path*", destination: "/pricing?for=enterprise", permanent: false },
+      { source: "/recruit", destination: "/pricing?for=enterprise", permanent: false },
     ];
   },
 };

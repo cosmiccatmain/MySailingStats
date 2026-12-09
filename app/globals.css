@@ -173,7 +173,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--navy); border-color: var(--navy); color: var(--navy-ink); font-weight: 600; }
 button.link { border: 0; background: none; padding: 0; color: var(--link); font-weight: 500; }
 button.link:hover { text-decoration: underline; text-underline-offset: 3px; }
-label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+label, .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
 input, select, textarea {
   font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
   background: var(--surface-1); color: var(--text-primary); transition: border-color 0.15s, box-shadow 0.15s;
@@ -540,3 +540,46 @@ tr.focus-row td { background: color-mix(in srgb, var(--series-1) 7%, transparent
 .verify-btn svg { width: 15px; height: 15px; color: #1d9bf0; }
 .verify-btn:hover { text-decoration: none; border-color: #1d9bf0; color: #1d9bf0; }
 .verify-btn.compact { height: 26px; padding: 0 10px; font-size: 12px; }
+
+/* =========================================================================
+   Dropdowns (components/ui/Select.tsx) and floating panels (Popover.tsx)
+   ========================================================================= */
+.sel { position: relative; display: inline-flex; min-width: 0; vertical-align: middle; }
+.sel-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px 0 14px; min-width: 0;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); color: var(--text-primary);
+  font: inherit; font-size: 15px; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap;
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+.sel-btn:hover { border-color: var(--text-muted); }
+.sel-btn:focus-visible { outline: none; border-color: var(--link); box-shadow: 0 0 0 3px var(--focus); }
+.sel-btn > svg { width: 16px; height: 16px; flex-shrink: 0; }
+.sel-btn .sel-val { overflow: hidden; text-overflow: ellipsis; }
+.sel-btn .chev { width: 16px; height: 16px; color: var(--text-muted); margin-left: auto; transition: transform 0.18s var(--ease); }
+.sel.open .sel-btn .chev { transform: rotate(180deg); }
+.sel.open .sel-btn { border-color: var(--link); box-shadow: 0 0 0 3px var(--focus); }
+.sel.sm .sel-btn { height: 34px; padding: 0 10px 0 13px; font-size: 14px; border-radius: 999px; gap: 6px; }
+.sel.sm .sel-btn .chev { width: 15px; height: 15px; }
+.sel.ghost .sel-btn { border-color: transparent; background: transparent; color: var(--text-secondary); border-radius: 999px; }
+.sel.ghost .sel-btn:hover { background: var(--surface-2); color: var(--text-primary); }
+.sel.ghost.open .sel-btn { background: var(--surface-2); color: var(--text-primary); box-shadow: none; border-color: transparent; }
+.sel.block, .sel.block .sel-btn { width: 100%; }
+
+.pop {
+  position: fixed; z-index: 1000; overflow: auto; overscroll-behavior: contain;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: var(--shadow-pop); padding: 6px; animation: pop-in 0.16s var(--ease) both;
+}
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
+.sel-list { list-style: none; margin: 0; padding: 0; outline: none; display: flex; flex-direction: column; gap: 2px; }
+.sel-opt {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer;
+  font-size: 15px; font-weight: 550; color: var(--text-primary); white-space: nowrap; user-select: none;
+}
+.sel-opt .sel-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sel-opt small { font-size: 12.5px; font-weight: 500; color: var(--text-muted); white-space: normal; }
+.sel-opt.active { background: var(--surface-2); }
+.sel-opt[aria-selected="true"] { font-weight: 700; }
+.sel-opt[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.sel-opt .ck { margin-left: auto; width: 17px; height: 17px; color: var(--link); flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } .sel-btn .chev { transition: none; } }

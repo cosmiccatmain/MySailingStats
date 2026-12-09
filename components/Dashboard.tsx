@@ -26,6 +26,7 @@ import { DistributionChart, FleetSizeChart, RaceChart, RaceNumberChart } from ".
 import { Overview, type Upcoming } from "./Overview";
 import { Clubs } from "./Clubs";
 import { Compare } from "./Compare";
+import { Select } from "./ui/Select";
 import { RaceTable, RegattaList } from "./Regattas";
 import { Locked, OutOfCredits } from "./site/Gate";
 import { SiteFooter, SiteHeader } from "./site/SiteHeader";
@@ -475,14 +476,13 @@ export default function Dashboard() {
               <>
                 {tab !== "compare" && tab !== "clubs" && (
                   <div className="toolbar">
-                    <select className="compact" value={season} onChange={(e) => setSeason(e.target.value)} aria-label="Season">
-                      <option value="all">All seasons</option>
-                      {seasons.map((y) => (
-                        <option key={y} value={y}>
-                          {y} season
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      size="sm"
+                      label="Season"
+                      value={season}
+                      onChange={setSeason}
+                      options={[{ value: "all", label: "All seasons" }, ...seasons.map((y) => ({ value: String(y), label: `${y} season` }))]}
+                    />
                     {greenCount > 0 && (
                       <label className="toggle">
                         <input type="checkbox" checked={filters.green} onChange={(e) => setFilter({ ...filters, green: e.target.checked })} />
@@ -533,7 +533,7 @@ export default function Dashboard() {
               </>
             )}
             <p className="app-foot">
-              Results from Clubspot, checked against official results. Ratings are MySailingStats&rsquo; own estimate.
+              Results from Clubspot, checked against official results. Ratings are sailingstats.com&rsquo;s own estimate.
             </p>
           </>
         )}

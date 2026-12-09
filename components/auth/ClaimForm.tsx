@@ -64,7 +64,7 @@ export function ClaimForm() {
           <BadgeCheck />
         </span>
         <h1>Verify {params.get("name") || "your profile"}</h1>
-        <p className="muted">Create a free account or sign in, then confirm the sail number and team. Verified sailors get a blue check everywhere on MySailingStats.</p>
+        <p className="muted">Create a free account or sign in, then confirm the sail number and team. Verified sailors get a blue check everywhere on sailingstats.com.</p>
         <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
           <Link className="btn btn-primary btn-lg" href={`/login?${new URLSearchParams({ next, mode: "signup" })}`}>
             Create account

@@ -1,32 +1,26 @@
 // What a signed-in account carries between browsers: the plan and credits,
-// the saved sailor, and the recruiting program and board.
+// the saved sailor and the preferred search level.
 
-export const SYNCED_KEYS = { wallet: "mss:wallet", recruit: "mss:recruit", profile: "mss:profile" } as const;
+export const SYNCED_KEYS = { wallet: "mss:wallet", profile: "mss:profile", search: "mss:search" } as const;
 export type SyncedKey = keyof typeof SYNCED_KEYS;
 
-type Board = Record<string, { added?: string } & Record<string, unknown>>;
-type Recruit = { program?: unknown; board?: Board };
 export type AppState = Partial<Record<SyncedKey, unknown>> & { savedAt?: string };
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
 /**
- * Combine the account's saved state with this browser's. The account wins for
- * the plan and saved sailor; recruiting boards are merged so a board built
- * before signing in is never lost.
+ * Combine the account's saved state with this browser's. The account wins
+ * key by key; anything the account doesn't have yet is kept from this browser,
+ * so the first sign-in never loses what was set up before.
  */
 export function mergeAppState(local: AppState, server: AppState | null | undefined): AppState {
-  if (!server || !Object.keys(server).some((k) => k in SYNCED_KEYS)) return { ...local };
+  if (!server || !Object.keys(server).some((k) => k in SYNCED_KEYS)) {
+    const out: AppState = {};
+    for (const k of Object.keys(SYNCED_KEYS) as SyncedKey[]) if (local[k] !== undefined) out[k] = local[k];
+    return out;
+  }
   const out: AppState = {};
   for (const k of Object.keys(SYNCED_KEYS) as SyncedKey[]) {
-    if (k === "recruit") continue;
     const v = server[k] ?? local[k];
     if (v !== undefined) out[k] = v;
-  }
-  const s = (isObj(server.recruit) ? server.recruit : {}) as Recruit;
-  const l = (isObj(local.recruit) ? local.recruit : {}) as Recruit;
-  if (Object.keys(s).length || Object.keys(l).length) {
-    out.recruit = { program: s.program ?? l.program ?? null, board: { ...(l.board ?? {}), ...(s.board ?? {}) } };
   }
   return out;
 }

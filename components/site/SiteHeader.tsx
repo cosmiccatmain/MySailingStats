@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Logo } from "./Art";
+import { Logo, Wordmark } from "./Art";
+import { BRAND } from "@/lib/brand";
 import { ThemeToggle } from "./ThemeToggle";
 import { FREE_CREDITS, fmtCredits, hasFeature, PLANS } from "@/lib/plans";
 import { useWallet } from "@/lib/wallet";
@@ -54,7 +55,7 @@ function useProfileName(): string {
 export function CreditsPill() {
   const w = useWallet();
   return (
-    <Link href="/pricing" className="credits" title="Credits left this month. Each search uses 100.">
+    <Link href="/pricing" className="credits" title="Credits left this month. A standard search uses 100; deeper ones cost more.">
       <b>{w.credits == null ? "Unlimited" : fmtCredits(w.credits)}</b> <span className="lbl">credits</span>
     </Link>
   );
@@ -88,9 +89,9 @@ export function SiteHeader({ variant = "bar" }: { variant?: "bar" | "shell" }) {
   return (
     <header className={`nav-bar${variant === "bar" ? " bar" : ""}`}>
       <div className={`nav-inner${variant === "bar" ? " container" : ""}`}>
-        <Link href="/" className="logo" aria-label="MySailingStats home">
+        <Link href="/" className="logo" aria-label={`${BRAND} home`}>
           <Logo />
-          <span>MySailingStats</span>
+          <Wordmark />
         </Link>
         <div className="nav-right" ref={ref}>
           <CreditsPill />
@@ -115,9 +116,9 @@ export function SiteHeader({ variant = "bar" }: { variant?: "bar" | "shell" }) {
                   <b>{name || "My dashboard"}</b>
                   <small>{name ? "Your results and stats" : "Set up your sailor"}</small>
                 </Link>
-                <Link className="mp-link" href="/recruit" role="menuitem">
-                  <b>Recruiter</b>
-                  <small>High school prospects for your team</small>
+                <Link className="mp-link" href="/team" role="menuitem">
+                  <b>Team</b>
+                  <small>Your team&rsquo;s rankings and members</small>
                 </Link>
               </div>
               <div className="mp-col">
@@ -128,7 +129,7 @@ export function SiteHeader({ variant = "bar" }: { variant?: "bar" | "shell" }) {
                 </Link>
                 <Link className="mp-link" href="/pricing?for=enterprise" role="menuitem">
                   <b>Coaches and teams</b>
-                  <small>Coach, Recruiter, Team, Club</small>
+                  <small>Coach, Team, TeamPlus, Club</small>
                 </Link>
               </div>
               <div className="mp-col mp-account">
@@ -188,9 +189,9 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="container">
         <div className="brand-col">
-          <Link href="/" className="logo" aria-label="MySailingStats home">
+          <Link href="/" className="logo" aria-label={`${BRAND} home`}>
             <Logo />
-            <span>MySailingStats</span>
+            <Wordmark />
           </Link>
           <p>Results, rankings and race-by-race history from Clubspot, Regatta Network and Techscore, checked against the official results.</p>
         </div>
@@ -199,7 +200,7 @@ export function SiteFooter() {
           <nav>
             <Link href="/">Search</Link>
             <Link href="/dashboard">My dashboard</Link>
-            <Link href="/recruit">Recruiter</Link>
+            <Link href="/team">Team dashboard</Link>
           </nav>
         </div>
         <div>
@@ -224,7 +225,7 @@ export function SiteFooter() {
           </nav>
         </div>
         <div className="credit">
-          © {new Date().getFullYear()} MySailingStats. Home page photo:{" "}
+          © {new Date().getFullYear()} {BRAND}. Home page photo:{" "}
           <a href="https://commons.wikimedia.org/wiki/File:005-_Optimist_(Loctudy_2012).jpg" target="_blank" rel="noreferrer">
             jakez29120
           </a>

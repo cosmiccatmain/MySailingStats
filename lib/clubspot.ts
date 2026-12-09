@@ -136,6 +136,15 @@ export async function findRegistrations(fullName: string, when: "past" | "upcomi
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/** Registrations under a sailor's name plus other spellings they raced under (found by the deeper search levels). */
+export async function findRegistrationsAll(fullName: string, aka: string[] = [], when: "past" | "upcoming" = "past"): Promise<Registration[]> {
+  const names = [fullName, ...aka.filter((n) => n.trim().split(/\s+/).length >= 2)].slice(0, 6);
+  const lists = await Promise.all(names.map((n, i) => (i === 0 ? findRegistrations(n, when) : findRegistrations(n, when).catch(() => []))));
+  const byKey = new Map<string, Registration>();
+  for (const r of lists.flat()) if (!byKey.has(`${r.regattaId}:${r.classId}`)) byKey.set(`${r.regattaId}:${r.classId}`, r);
+  return [...byKey.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
 export async function fetchResults(
   regattaId: string,
   boatClass: BoatClass,

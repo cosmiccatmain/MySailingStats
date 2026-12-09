@@ -2,7 +2,7 @@
 // registration on Clubspot plus finishes from their most recent regattas,
 // fetched in parallel on the server. The full dashboard loads everything.
 
-import { fetchResults, findRegistrations } from "./clubspot";
+import { fetchResults, findRegistrationsAll } from "./clubspot";
 import { fleetTier, isOptiFleet, type Tier } from "./fleets";
 import { percentile } from "./standings";
 
@@ -36,8 +36,8 @@ const SAMPLE = 10;
 const within = <T,>(p: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]).catch(() => null);
 
-export async function quickStats(name: string): Promise<QuickStats> {
-  const regs = (await findRegistrations(name)).filter((r) => !/coach|spectator/i.test(r.className));
+export async function quickStats(name: string, aka: string[] = []): Promise<QuickStats> {
+  const regs = (await findRegistrationsAll(name, aka)).filter((r) => !/coach|spectator/i.test(r.className));
   const recent = regs.slice(0, SAMPLE);
   const found = await Promise.all(
     recent.map(async (r) => {
