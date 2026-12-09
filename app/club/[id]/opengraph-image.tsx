@@ -1,4 +1,4 @@
-import { getClubInfo } from "@/lib/page-info";
+import { getClubInfo, realRegattas } from "@/lib/page-info";
 import { OG_SIZE, ogCard } from "@/lib/og-card";
 
 export const size = OG_SIZE;
@@ -11,7 +11,7 @@ export default async function Image(props: { params: Promise<{ id: string }> }) 
   if (!club) {
     return ogCard({ kicker: "Club results", title: "Every regatta, every race", lines: [], footer: "Race-by-race results, free to look up" });
   }
-  const n = club.regattas.length;
+  const n = realRegattas(club).length;
   return ogCard({
     kicker: "Club results",
     title: club.name,

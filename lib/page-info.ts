@@ -32,8 +32,18 @@ export function describeRegatta(info: RegattaInfo): string {
   return `${parts.join(", ")}.${fleetText} Every sailor, every race, throwouts and club standings. Free, no sign-in.`;
 }
 
+// Clubspot keeps template, practice and clinic entries alongside real regattas.
+const PLACEHOLDER = /template|\(test\)|\btest\b|training|clinic|coaching|practice/i;
+
+/** A club's real regattas, leaving out templates, clinics and practice sessions. */
+export const realRegattas = (club: ClubInfo) => club.regattas.filter((r) => r.name && !PLACEHOLDER.test(r.name));
+
 export function describeClub(club: ClubInfo): string {
-  const recent = club.regattas.slice(0, 3).map((r) => r.name);
+  const now = new Date().toISOString();
+  const recent = realRegattas(club)
+    .filter((r) => (r.date ?? "") < now)
+    .slice(0, 3)
+    .map((r) => r.name.trim());
   const where = club.location ? ` in ${club.location}` : "";
   return `Results and race-by-race history for every regatta hosted by ${club.name}${where}${
     recent.length ? `, including ${recent.join(", ")}` : ""
