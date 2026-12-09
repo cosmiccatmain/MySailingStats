@@ -1,9 +1,10 @@
 "use client";
 
-import { BadgeCheck, Check, CircleHelp, X } from "lucide-react";
+import { BadgeCheck, Check, CircleHelp, KeyRound, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { useAccount } from "@/lib/account";
+import { refreshProfile, useAccount } from "@/lib/account";
+import { supabaseReady } from "@/lib/supabase/config";
 import { RELATIONSHIPS } from "@/lib/claims";
 import { supabase } from "@/lib/supabase/client";
 
@@ -29,6 +30,58 @@ type PendingOrg = { id: string; name: string; plan: string; created_at: string; 
 
 const REL = Object.fromEntries(RELATIONSHIPS.map(([k, l]) => [k, l]));
 
+/** Not an admin yet: sign in, then the admin password switches admin on for this account. */
+function AdminUnlock({ signedIn }: { signedIn: boolean }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!supabaseReady)
+    return (
+      <section className="auth">
+        <h1>Admin</h1>
+        <p className="muted">Accounts aren&rsquo;t connected yet. Connect Supabase to Vercel first (see docs/SETUP.md).</p>
+      </section>
+    );
+  if (!signedIn)
+    return (
+      <section className="auth">
+        <h1>Admin</h1>
+        <p className="muted">Sign in to your account first, then enter the admin password.</p>
+        <Link className="btn btn-primary" href={`/login?${new URLSearchParams({ next: "/admin/claims" })}`} style={{ alignSelf: "flex-start" }}>
+          Sign in
+        </Link>
+      </section>
+    );
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr("");
+    const r = await fetch("/api/admin/unlock", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) });
+    const body = (await r.json().catch(() => ({}))) as { error?: string };
+    if (r.ok) {
+      setPassword("");
+      await refreshProfile();
+    } else setErr(body.error ?? "Something went wrong.");
+    setBusy(false);
+  };
+  return (
+    <section className="auth">
+      <h1>Admin</h1>
+      <p className="muted">Enter the admin password to review verification requests and teams. You only need to do this once on this account.</p>
+      <form className="auth-form" onSubmit={submit}>
+        <label>
+          Admin password
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus required />
+        </label>
+        <button className="btn btn-primary btn-lg" type="submit" disabled={busy || !password}>
+          <KeyRound aria-hidden /> {busy ? "Checking…" : "Open admin"}
+        </button>
+        {err && <p className="auth-error">{err}</p>}
+      </form>
+    </section>
+  );
+}
+
 /** Site admins: claims that didn't go to a team, and teams waiting to be verified. */
 export function AdminClaims() {
   const account = useAccount();
@@ -47,13 +100,7 @@ export function AdminClaims() {
   }, [account.profile?.is_admin, load]);
 
   if (!account.ready || (account.user && !account.profile)) return <div className="skel" style={{ height: 240, marginTop: 40 }} />;
-  if (!account.profile?.is_admin)
-    return (
-      <section className="auth">
-        <h1>Admins only</h1>
-        <p className="muted">This page is for sailingstats.com admins.</p>
-      </section>
-    );
+  if (!account.profile?.is_admin) return <AdminUnlock signedIn={!!account.user} />;
 
   return (
     <div className="acct">

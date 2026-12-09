@@ -23,9 +23,12 @@ without them (demo billing, no sign-in).
 
    Without this, confirmation emails link to the wrong place.
 
-3. **Make yourself an admin.** In Vercel → sailingstats.com → Settings →
-   Environment Variables, add `ADMIN_EMAILS` = your email (comma-separate several).
-   Admins review verification requests and teams at `/admin/claims`.
+3. **Make yourself an admin.** Sign in on the site, go to
+   **www.sailingstats.com/admin** and enter the admin password (the
+   `ADMIN_PASSWORD` setting in Vercel → sailingstats.com → Settings →
+   Environment Variables). Your account stays an admin from then on. Five wrong
+   tries lock that account out for 15 minutes. (Alternatively, list admin emails
+   in `ADMIN_EMAILS`.) Admins review verification requests and teams there.
 
 4. **Redeploy** (Vercel → Deployments → ⋯ → Redeploy on the latest production
    deploy). The build log shows `[migrate] Done: 3 applied.`
