@@ -10,15 +10,23 @@ import { fleetTier, TIER_LABEL } from "@/lib/fleets";
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric", year: "numeric" }) : "");
 
-export function RegattaPage({ id }: { id: string }) {
-  const [info, setInfo] = useState<RegattaInfo | null>(null);
+// Default to the Championship-level fleet if there is one.
+const defaultClass = (i: RegattaInfo) => (i.classes.find((c) => fleetTier(c.name) === "champ") ?? i.classes[0])?.id ?? null;
+
+export function RegattaPage({ id, initialInfo = null }: { id: string; initialInfo?: RegattaInfo | null }) {
+  // The server passes the regatta's name, date and fleets so they are in the page's HTML.
+  const [info, setInfo] = useState<RegattaInfo | null>(initialInfo);
   const [err, setErr] = useState("");
-  const [cls, setCls] = useState<string | null>(null);
+  const [cls, setCls] = useState<string | null>(initialInfo ? defaultClass(initialInfo) : null);
   const [field, setField] = useState<FieldRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [all, setAll] = useState(false);
+  // Dates are shown in the visitor's own time zone, so they are filled in after the page loads.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
+    if (initialInfo) return;
     fetch(`/api/regatta-info/${id}`)
       .then(async (r) => {
         const b = await r.json();
@@ -27,12 +35,10 @@ export function RegattaPage({ id }: { id: string }) {
       })
       .then((i) => {
         setInfo(i);
-        // Default to the Championship-level fleet if there is one.
-        const pick = i.classes.find((c) => fleetTier(c.name) === "champ") ?? i.classes[0];
-        setCls(pick?.id ?? null);
+        setCls(defaultClass(i));
       })
       .catch((e) => setErr((e as Error).message));
-  }, [id]);
+  }, [id, initialInfo]);
 
   useEffect(() => {
     if (!info || !cls) return;
@@ -74,7 +80,7 @@ export function RegattaPage({ id }: { id: string }) {
           <div className="meta">
             <span>
               <CalendarDays aria-hidden />
-              {fmt(info.date)}
+              {mounted ? fmt(info.date) : ""}
             </span>
             {info.club && (
               <span>
