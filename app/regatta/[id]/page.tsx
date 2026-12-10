@@ -28,6 +28,8 @@ function jsonLd(id: string, info: RegattaInfo) {
     name: info.name,
     sport: "Sailing",
     url: `${SITE_URL}/regatta/${id}`,
+    // The same card that shows when the page is shared (1200x630).
+    image: [`${SITE_URL}/regatta/${id}/opengraph-image`],
     description: describeRegatta(info),
     eventStatus: "https://schema.org/EventScheduled",
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
