@@ -4,6 +4,27 @@
 import type { FieldRow } from "./field";
 import type { Standing } from "./standings";
 import type { RegattaResult } from "./stats";
+import type { SchoolResult } from "./techscore";
+
+/** A Techscore finish as a dashboard result. Place is the team's place in its division. */
+export function schoolToResult(r: SchoolResult): RegattaResult {
+  const id = `ts-${r.site}:${r.season}/${r.regattaSlug}`;
+  const what = [r.div ? `${r.div} division` : "", r.role.toLowerCase()].filter(Boolean).join(", ");
+  return {
+    id,
+    regattaId: id,
+    club: r.host,
+    name: r.regatta,
+    date: r.date,
+    url: r.url,
+    fleet: `${r.site === "hs" ? "High school sailing" : "College sailing"}${what ? ` (${what})` : ""}`,
+    source: r.site,
+    entrants: r.of,
+    raceCount: 0,
+    winner: null,
+    me: { id, name: "", sail: "", club: r.school, place: r.place, fleet: null, net: null, total: null, races: [] },
+  };
+}
 
 export type Registration = {
   registrationId: string;
@@ -140,6 +161,20 @@ export async function scanSailor(
   const progress: Progress = { done: 0, total: todo.length, failed: 0 };
   opts.onUpdate?.(store, fields, progress);
 
+  // High school and college results (Techscore), alongside Clubspot. Never fails the scan.
+  const schools = (async () => {
+    try {
+      const sr = await getJson<{ results?: SchoolResult[] }>(`/api/school-results?${new URLSearchParams({ name })}`);
+      const rows = (sr.ok ? (sr.body.results ?? []) : []).map(schoolToResult).filter((r) => !store.excluded.includes(r.id));
+      if (!rows.length) return;
+      const ids = new Set(rows.map((r) => r.id));
+      store = { ...store, results: [...store.results.filter((r) => r.source !== "hs" && r.source !== "college" && !ids.has(r.id)), ...rows] };
+      opts.onUpdate?.(store, fields, { ...progress });
+    } catch (e) {
+      if (e instanceof StaleAppError) throw e;
+    }
+  })();
+
   const queue = [...todo];
   const worker = async () => {
     while (queue.length && !opts.isCancelled?.()) {
@@ -186,7 +221,7 @@ export async function scanSailor(
       opts.onUpdate?.(store, fields, { ...progress });
     }
   };
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  await Promise.all([Array.from({ length: CONCURRENCY }, worker), schools].flat());
   store = { ...store, scannedAt: new Date().toISOString() };
   saveCached(name, store, fields);
   return { store, fields, failed: progress.failed };

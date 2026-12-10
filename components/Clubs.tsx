@@ -121,11 +121,11 @@ export function Clubs(props: { regattas: LoadedRegatta[]; myClub: string; meName
           <h3 className="section-title">Team results</h3>
           <div className="list">
             {history.map((h) => (
-              <details key={h.regatta.id} className={`card regatta tier-${fleetTier(h.regatta.fleet)}`}>
+              <details key={h.regatta.id} className={`card regatta tier-${fleetTier(h.regatta.fleet, h.regatta.name)}`}>
                 <summary>
                   <div className="rg-main">
                     <div className="rg-name">
-                      {h.regatta.name} <TierBadge fleet={h.regatta.fleet} />
+                      {h.regatta.name} <TierBadge fleet={h.regatta.fleet} regatta={h.regatta.name} />
                     </div>
                     <div className="muted small">
                       {fmtDate(h.regatta.date)} · {h.team.sailors.length} sailor{h.team.sailors.length === 1 ? "" : "s"} · best{" "}

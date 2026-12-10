@@ -16,6 +16,7 @@ import type { BoatHit, ClubHit, RegattaHit, SailorHit, SearchResults as Results 
 import { SEARCH_TYPES, type SearchType } from "@/lib/search-types";
 import { balance, markPaid, spend, useWallet } from "@/lib/wallet";
 import { VerifiedBadge, VerifyButton } from "@/components/auth/Badge";
+import { Qualifications } from "./Qualifications";
 
 type Tab = SearchType;
 type Answer = Results & { auto: boolean; reasons: string[]; steppedUpFrom: LevelId | null };
@@ -326,6 +327,12 @@ function BestMatch({ hit, q }: { hit: SailorHit; q: string }) {
                 {stats?.sail || hit.sail}
               </span>
             )}
+            {stats?.boats?.length ? (
+              <span title="Boats raced">
+                <Sailboat aria-hidden />
+                {stats.boats.slice(0, 4).join(" · ")}
+              </span>
+            ) : null}
             {stats?.firstDate && (
               <span>
                 <CalendarDays aria-hidden />
@@ -333,6 +340,7 @@ function BestMatch({ hit, q }: { hit: SailorHit; q: string }) {
               </span>
             )}
           </div>
+          <Qualifications name={hit.name} quals={stats?.qualifications ?? []} max={4} />
         </div>
         <div className="bm-actions">
           <VerifyButton name={hit.name} />

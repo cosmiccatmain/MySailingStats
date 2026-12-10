@@ -6,12 +6,12 @@ import { useEffect, useMemo, useState } from "react";
 import { clubTeams } from "@/lib/analysis";
 import type { RegattaInfo } from "@/lib/clubspot";
 import type { FieldRow } from "@/lib/field";
-import { fleetTier, TIER_LABEL } from "@/lib/fleets";
+import { fleetTier, tierLabel } from "@/lib/fleets";
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric", year: "numeric" }) : "");
 
 // Default to the Championship-level fleet if there is one.
-const defaultClass = (i: RegattaInfo) => (i.classes.find((c) => fleetTier(c.name) === "champ") ?? i.classes[0])?.id ?? null;
+const defaultClass = (i: RegattaInfo) => (i.classes.find((c) => fleetTier(c.name, i.name) === "champ") ?? i.classes[0])?.id ?? null;
 
 export function RegattaPage({ id, initialInfo = null }: { id: string; initialInfo?: RegattaInfo | null }) {
   // The server passes the regatta's name, date and fleets so they are in the page's HTML.
@@ -116,7 +116,7 @@ export function RegattaPage({ id, initialInfo = null }: { id: string; initialInf
             <div className="kpis fx-stagger">
               <div className="card kpi">
                 <div className="k">Fleet</div>
-                <div className="v" style={{ fontSize: 20 }}>{TIER_LABEL[fleetTier(selected.name)]}</div>
+                <div className="v" style={{ fontSize: 20 }}>{tierLabel(selected.name, info.name)}</div>
                 <div className="s">{selected.name}</div>
               </div>
               <div className="card kpi">

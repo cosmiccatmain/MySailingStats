@@ -53,7 +53,7 @@ export async function latestResults(count = 5): Promise<RecentRegatta[]> {
       within(
         (async (): Promise<RecentRegatta | null> => {
           const info = await regattaInfo(g.objectId);
-          const cls = info?.classes.find((c) => fleetTier(c.name) === "champ") ?? info?.classes.find((c) => fleetTier(c.name) !== "green");
+          const cls = info?.classes.find((c) => fleetTier(c.name, info.name) === "champ") ?? info?.classes.find((c) => fleetTier(c.name, info.name) !== "green");
           if (!info || !cls) return null;
           const { standings } = await fetchResults(g.objectId, cls, g.startDate!.iso);
           if (standings.length < 6) return null;

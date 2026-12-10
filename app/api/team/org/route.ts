@@ -100,3 +100,52 @@ export async function PATCH(req: Request) {
     await svc.from("notifications").insert(admins.map((a) => ({ user_id: a.id, kind: "org_verify_request", title: `Verify ${org.name}`, body: note, link: "/admin/claims" })));
   return new Response(null, { status: 204 });
 }
+
+// DELETE /api/team/org {orgId}: a team admin (or a site admin) deletes the team.
+// A paid subscription is cancelled at once, members and invites go with the
+// team, and verification requests sent to it fall back to the site admins.
+export async function DELETE(req: Request) {
+  const svc = supabaseAdmin();
+  const { sb, user } = await currentUser();
+  if (!svc || !sb || !user) return Response.json({ error: "Sign in" }, { status: 401 });
+  const b = (await req.json().catch(() => ({}))) as Body;
+  if (!b.orgId || !/^[0-9a-f-]{36}$/i.test(b.orgId)) return Response.json({ error: "Choose a team." }, { status: 400 });
+  const [{ data: isOrgAdmin }, { data: me }] = await Promise.all([
+    sb.rpc("is_org_admin", { org: b.orgId }),
+    svc.from("profiles").select("is_admin").eq("id", user.id).maybeSingle(),
+  ]);
+  if (!isOrgAdmin && !me?.is_admin) return Response.json({ error: "Only team admins can delete a team." }, { status: 403 });
+  const { data: org } = await svc.from("orgs").select("id, name, plan, created_by, stripe_subscription_id, subscription_status").eq("id", b.orgId).maybeSingle();
+  if (!org) return Response.json({ error: "That team no longer exists." }, { status: 404 });
+
+  // Stop billing first: if Stripe refuses, keep the team so nobody is charged for a team that's gone.
+  const s = stripe();
+  if (org.stripe_subscription_id && org.subscription_status !== "canceled") {
+    if (!s) return Response.json({ error: "Billing isn't reachable right now, so the subscription can't be cancelled. Try again later." }, { status: 503 });
+    try {
+      await s.subscriptions.cancel(org.stripe_subscription_id);
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code !== "resource_missing") return Response.json({ error: "Couldn't cancel the team's subscription. Try again in a minute." }, { status: 502 });
+    }
+  }
+
+  const { data: admins } = await svc.from("org_members").select("user_id").eq("org_id", org.id).eq("role", "admin").eq("status", "active");
+  const { error } = await svc.from("orgs").delete().eq("id", org.id);
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  // A team plan that came from this team (not from Stripe, which the webhook handles,
+  // and not one a site admin gave) ends with it, unless they still run another team.
+  if (org.created_by && !org.stripe_subscription_id) {
+    const [{ data: owner }, { data: other }] = await Promise.all([
+      svc.from("profiles").select("plan, granted_by").eq("id", org.created_by).maybeSingle(),
+      svc.from("org_members").select("id, orgs!inner(subscription_status)").eq("user_id", org.created_by).eq("role", "admin").eq("status", "active").in("orgs.subscription_status", ["active", "past_due"]).limit(1),
+    ]);
+    if (owner && !owner.granted_by && owner.plan === org.plan && !other?.length)
+      await svc.from("profiles").update({ plan: "free", plan_renews_at: null }).eq("id", org.created_by);
+  }
+  const others = (admins ?? []).map((a) => a.user_id).filter((id): id is string => !!id && id !== user.id);
+  if (others.length)
+    await svc.from("notifications").insert(others.map((id) => ({ user_id: id, kind: "org_deleted", title: `${org.name} was deleted`, body: "The team, its members list and its invites were removed.", link: "/team" })));
+  return new Response(null, { status: 204 });
+}

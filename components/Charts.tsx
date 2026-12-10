@@ -132,7 +132,7 @@ export function RegattaChart({ results, perf, ratings = true }: { results: Regat
       place: r.me.place,
       entrants: r.entrants,
       fleet: r.fleet,
-      tier: fleetTier(r.fleet),
+      tier: fleetTier(r.fleet, r.name),
       perf: p?.performance ?? null,
       strength: p?.fieldStrength ?? null,
     };

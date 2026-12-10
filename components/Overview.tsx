@@ -7,7 +7,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 import { RatingChart, RegattaChart, TierChart } from "./Charts";
 import { Locked } from "./site/Gate";
 import { CountUp } from "./ui/CountUp";
-import { fleetTier, TIER_LABEL, TIERS, type Tier } from "@/lib/fleets";
+import { fleetTier, TIER_LABEL, tierLabel, TIERS, type Tier } from "@/lib/fleets";
 import { fmtDate, ordinal } from "@/lib/format";
 import { insights, tierSummaries } from "@/lib/insights";
 import type { RatingPoint } from "@/lib/rating";
@@ -36,14 +36,14 @@ export function Overview(props: {
   const seasonRows = useMemo(() => seasons(results), [results]);
   const recent = useMemo(() => [...results].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8), [results]);
 
-  if (!results.length) return <div className="card muted">No scored regattas for these filters. Try including Green fleet or another season.</div>;
+  if (!results.length) return <div className="card muted">No scored regattas for these filters. Try another boat or season, or include novice fleets.</div>;
 
   // Best finish: by rating with DashboardPlus, otherwise share beaten weighted by fleet level.
   const best =
     [...results].sort((a, b) =>
       plus
         ? (props.perf.get(b.id)?.performance ?? -1e9) - (props.perf.get(a.id)?.performance ?? -1e9)
-        : (pctOf(b) ?? 0) + TIER_BONUS[fleetTier(b.fleet)] - ((pctOf(a) ?? 0) + TIER_BONUS[fleetTier(a.fleet)]),
+        : (pctOf(b) ?? 0) + TIER_BONUS[fleetTier(b.fleet, b.name)] - ((pctOf(a) ?? 0) + TIER_BONUS[fleetTier(a.fleet, a.name)]),
     )[0] ?? null;
   const podiums = results.filter((r) => r.me.place <= 3).length;
   const [thisSeason, lastSeason] = seasonRows;
@@ -98,7 +98,7 @@ export function Overview(props: {
             )}
           </div>
           <div className="s" title={best?.name}>
-            {best ? `${best.name} · ${TIER_LABEL[fleetTier(best.fleet)]}` : ""}
+            {best ? `${best.name} · ${tierLabel(best.fleet, best.name)}` : ""}
           </div>
         </div>
         <div className="card kpi">
@@ -122,7 +122,7 @@ export function Overview(props: {
           {recent.map((r) => {
             const p = pctOf(r);
             return (
-              <a key={r.id} className={`form-cell tier-${fleetTier(r.fleet)}`} href={r.url} target="_blank" rel="noreferrer" title={`${r.name} · ${r.fleet} · ${fmtDate(r.date)}`} style={{ color: "inherit", textDecoration: "none" }}>
+              <a key={r.id} className={`form-cell tier-${fleetTier(r.fleet, r.name)}`} href={r.url} target="_blank" rel="noreferrer" title={`${r.name} · ${r.fleet} · ${fmtDate(r.date)}`} style={{ color: "inherit", textDecoration: "none" }}>
                 <div className="pl">
                   {ordinal(r.me.place)}
                   <small>/{r.entrants}</small>
@@ -177,9 +177,9 @@ export function Overview(props: {
             <Locked
               feature="dashboardPlus"
               title="Rating over time"
-              text="A rating that moves after every regatta and accounts for fleet strength, so Championship results count for more than Green fleet wins."
+              text="A rating that moves after every regatta and accounts for fleet strength, so Championship results count for more than novice-fleet wins."
             />
-            <Locked feature="dashboardPlus" title="Insights and fleet-level comparison" text="Consistency, starts, early vs late races, and how results compare across Championship, Red/White/Blue and Green fleets." />
+            <Locked feature="dashboardPlus" title="Insights and fleet-level comparison" text="Consistency, starts, early vs late races, and how results compare across Championship, Open and novice fleets." />
           </>
         )}
       </div>
@@ -367,7 +367,7 @@ function UpcomingCard({ items }: { items: Upcoming[] | null }) {
 function PersonalBests({ results }: { results: RegattaResult[] }) {
   const rows: { label: string; value: string; detail: string }[] = [];
   for (const tier of TIERS) {
-    const rs = results.filter((r) => fleetTier(r.fleet) === tier);
+    const rs = results.filter((r) => fleetTier(r.fleet, r.name) === tier);
     if (!rs.length) continue;
     const b = [...rs].sort((a, c) => (pctOf(c) ?? -1) - (pctOf(a) ?? -1) || a.me.place - c.me.place)[0];
     rows.push({ label: `Best ${TIER_LABEL[tier]} finish`, value: `${ordinal(b.me.place)} / ${b.entrants}`, detail: b.name });

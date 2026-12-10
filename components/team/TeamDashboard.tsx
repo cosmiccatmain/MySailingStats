@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, BadgeCheck, Trophy, TrendingUp, UserPlus, Users } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, BadgeCheck, Trash2, Trophy, TrendingUp, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -355,7 +355,7 @@ function Rankings({ list }: { list: MemberStats[] }) {
             Fastest to slowest
           </button>
         </div>
-        <span className="muted small">Speed = share of the fleet beaten, weighted by fleet level (Green counts less than Championship).</span>
+        <span className="muted small">Speed = share of the fleet beaten, weighted by fleet level (novice fleets count less than Championship).</span>
       </div>
       <div className="table-wrap tm-table">
         <table>
@@ -531,6 +531,65 @@ function Members({
           </section>
         ) : null,
       )}
+      {isAdmin && <DeleteTeam org={org} />}
     </div>
+  );
+}
+
+/** Danger zone: delete the team after typing its name. Cancels a paid subscription first. */
+function DeleteTeam({ org }: { org: Org }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const match = typed.trim().toLowerCase() === org.name.trim().toLowerCase();
+  const paid = org.subscription_status === "active" || org.subscription_status === "past_due";
+  const del = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!match || busy) return;
+    setBusy(true);
+    setErr("");
+    const res = await fetch("/api/team/org", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orgId: org.id }) });
+    if (res.ok) {
+      window.location.assign("/team");
+      return;
+    }
+    setErr(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Couldn't delete the team (HTTP ${res.status}).`);
+    setBusy(false);
+  };
+  return (
+    <section className="card danger-zone">
+      <div className="card-head">
+        <div>
+          <h3>Delete team</h3>
+          <p>
+            Removes {org.name}, its member list, invites and team dashboard for everyone.
+            {paid ? " The team subscription is cancelled right away and won't renew." : ""} Sailors keep their own profiles and results.
+          </p>
+        </div>
+        {!open && (
+          <button type="button" className="btn btn-danger btn-sm" onClick={() => setOpen(true)}>
+            <Trash2 aria-hidden /> Delete team
+          </button>
+        )}
+      </div>
+      {open && (
+        <form className="stack" style={{ gap: 10 }} onSubmit={del}>
+          <label className="small">
+            Type <b>{org.name}</b> to confirm
+            <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Team name" autoComplete="off" />
+          </label>
+          {err && <p className="auth-error">{err}</p>}
+          <div className="row">
+            <button type="submit" className="btn btn-danger btn-sm" disabled={!match || busy}>
+              {busy ? "Deleting…" : "Delete this team for good"}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => (setOpen(false), setTyped(""), setErr(""))}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }

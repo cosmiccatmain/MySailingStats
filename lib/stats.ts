@@ -1,6 +1,6 @@
 import type { LoadedRegatta } from "./analysis";
 import type { FieldRow } from "./field";
-import { isOptiFleet } from "./fleets";
+import { classOf } from "./classes";
 import { percentile, type RaceScore, type Standing } from "./standings";
 
 export type RegattaResult = {
@@ -10,7 +10,8 @@ export type RegattaResult = {
   name: string;
   date: string;
   url: string;
-  fleet: string; // boat class name, e.g. "Opti Championship", "Optimist RWB"
+  fleet: string; // boat class name, e.g. "Opti Championship", "Optimist RWB", "C420 Gold"
+  source?: "clubspot" | "hs" | "college"; // where the result came from (Clubspot when missing)
   entrants: number;
   raceCount: number;
   winner: { name: string; net: number | null } | null;
@@ -110,7 +111,8 @@ export function byYear(results: RegattaResult[]) {
 /**
  * Regattas with whole-fleet results, ready for ratings / head-to-head / clubs.
  * The sailor's own row is renamed to `canonicalName` so a nickname or typo on
- * one registration doesn't split their history. Optimist fleets only.
+ * one registration doesn't split their history. Handicap fleets are left out:
+ * their order depends on boat ratings, not on how the sailors race.
  */
 export function toLoaded(
   results: RegattaResult[],
@@ -118,7 +120,7 @@ export function toLoaded(
   canonicalName: string,
 ): LoadedRegatta[] {
   return results
-    .filter((r) => fields[r.id] && isOptiFleet(r.fleet))
+    .filter((r) => fields[r.id] && classOf(r.fleet, r.name) !== "handicap")
     .map((r) => ({
       id: r.id,
       name: r.name,

@@ -97,6 +97,10 @@ const ed = await as(A, 'authenticated', `update public.claimed_sailors set bio='
 ed.rows.length === 1 ? ok('owner edits public card') : bad('owner edit');
 const ed2 = await as(C, 'authenticated', `update public.claimed_sailors set bio='hacked' where sailor_key='margot mcgeagh'`);
 ed2.affectedRows === 0 ? ok('stranger cannot edit public card') : bad('stranger edited');
+const q = await as(A, 'authenticated', `update public.claimed_sailors set qualifications='2027 Optimist Team Trials' where sailor_key='margot mcgeagh' returning qualifications`);
+const qb = await as(C, 'anon', `select qualifications from public.sailor_badges where sailor_key='margot mcgeagh'`);
+q.rows.length === 1 && qb.rows[0]?.qualifications === '2027 Optimist Team Trials' ? ok('owner adds qualifications; anyone sees them on the badge') : bad('qualifications ' + JSON.stringify(qb.rows));
+await expectErr('qualifications are capped at 300 characters', () => as(A, 'authenticated', `update public.claimed_sailors set qualifications=repeat('x', 301) where sailor_key='margot mcgeagh'`));
 await expectErr('owner cannot change verified name', () => as(A, 'authenticated', `update public.claimed_sailors set display_name='Someone Else'`));
 const c2 = await submit(C, 'Margot McGeagh', 'self', '22179', 'Annapolis Yacht Club', 'annapolis yacht club');
 const inboxB = await as(B, 'authenticated', `select kind, link from public.notifications`);

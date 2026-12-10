@@ -105,7 +105,7 @@ export function Compare(props: { meName: string; mine: LoadedRegatta[]; plan: Pl
     if (keys.length < 2) return null;
     const tracked = union.filter((r) => r.field.length);
     return computeRatings(
-      tracked.map((r) => ({ id: r.id, date: r.date, tier: fleetTier(r.fleet), field: r.field })),
+      tracked.map((r) => ({ id: r.id, date: r.date, tier: fleetTier(r.fleet, r.name), field: r.field })),
       keys,
     );
   }, [union, keys]);
@@ -281,11 +281,11 @@ export function Compare(props: { meName: string; mine: LoadedRegatta[]; plan: Pl
           )}
           <div className="list">
             {h2h?.regattas.map((g) => (
-              <details key={g.id} className={`card regatta tier-${fleetTier(g.fleet)}`}>
+              <details key={g.id} className={`card regatta tier-${fleetTier(g.fleet, g.name)}`}>
                 <summary>
                   <div className="rg-main">
                     <div className="rg-name">
-                      {g.name} <TierBadge fleet={g.fleet} />
+                      {g.name} <TierBadge fleet={g.fleet} regatta={g.name} />
                     </div>
                     <div className="muted small">
                       {fmtDate(g.date)} · {g.fleet} · races {g.racesA}–{g.racesB}

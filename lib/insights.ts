@@ -1,6 +1,6 @@
 // Plain-English findings from a sailor's results.
 
-import { fleetTier, TIER_LABEL, TIERS, type Tier } from "./fleets";
+import { fleetTier, TIER_LABEL, tierLabel, TIERS, type Tier } from "./fleets";
 import type { RatingPoint } from "./rating";
 import { percentile } from "./standings";
 import { allRaces, consistency, raceBeatPct, type RegattaResult } from "./stats";
@@ -19,7 +19,7 @@ export type TierSummary = {
 export function tierSummaries(results: RegattaResult[], history: RatingPoint[]): TierSummary[] {
   const perf = new Map(history.map((h) => [h.regattaId, h.performance]));
   return TIERS.map((tier) => {
-    const rs = results.filter((r) => fleetTier(r.fleet) === tier);
+    const rs = results.filter((r) => fleetTier(r.fleet, r.name) === tier);
     const best = [...rs].sort((a, b) => (pctOf(b) ?? -1) - (pctOf(a) ?? -1))[0] ?? null;
     return {
       tier,
@@ -59,15 +59,15 @@ export function insights(results: RegattaResult[], history: RatingPoint[]): Insi
     const d = Math.round(champ.avgPerformance - green.avgPerformance);
     out.push({ icon: "balance", text:
       d > 0
-        ? `Championship results rate ${d} points above your Green fleet results — tougher fleets count for more.`
-        : `Green fleet results still rate ${-d} points above Championship — Championship fleets are much deeper.`
+        ? `Championship results rate ${d} points above your novice-fleet results — tougher fleets count for more.`
+        : `Novice-fleet results still rate ${-d} points above Championship — Championship fleets are much deeper.`
     });
   }
   const byPerf = history.slice().sort((a, b) => b.performance - a.performance);
   const best = byPerf[0] && results.find((r) => r.id === byPerf[0].regattaId);
   if (best) {
     out.push({ icon: "trophy", text:
-      `Best performance: ${best.me.place} of ${best.entrants} at ${best.name} (${TIER_LABEL[fleetTier(best.fleet)]}), rated ${Math.round(byPerf[0].performance)}.`
+      `Best performance: ${best.me.place} of ${best.entrants} at ${best.name} (${tierLabel(best.fleet, best.name)}), rated ${Math.round(byPerf[0].performance)}.`
     });
   }
   const chrono = history.slice().sort((a, b) => a.date.localeCompare(b.date));

@@ -30,6 +30,7 @@ export type ClaimedSailor = {
   class_year: number | null;
   boats: string | null;
   instagram: string | null;
+  qualifications?: string | null;
 };
 
 const REL = Object.fromEntries(RELATIONSHIPS.map(([k, l]) => [k, l]));
@@ -213,6 +214,7 @@ function CardEditor({ card, onSaved }: { card: ClaimedSailor; onSaved: (c: Claim
       class_year: f.class_year ? Number(f.class_year) : null,
       boats: f.boats?.trim() || null,
       instagram: f.instagram?.replace(/^@/, "").trim() || null,
+      qualifications: f.qualifications?.replace(/\s+/g, " ").trim() || null,
     };
     const { data, error } = await sb.from("claimed_sailors").update(patch).eq("sailor_key", card.sailor_key).select().single();
     if (error) setMsg(error.message);
@@ -257,6 +259,13 @@ function CardEditor({ card, onSaved }: { card: ClaimedSailor; onSaved: (c: Claim
       <label>
         Instagram
         <input maxLength={31} placeholder="@handle" {...field("instagram")} />
+      </label>
+      <label className="wide">
+        Qualified for
+        <input maxLength={300} placeholder="2027 Optimist Team Trials, US Youth Championship" {...field("qualifications")} />
+        <span className="small faint">
+          Separate with commas. Events you&rsquo;re registered for or have raced on Clubspot are added automatically.
+        </span>
       </label>
       {msg && <p className="auth-error wide">{msg}</p>}
       <div className="row wide">

@@ -14,6 +14,7 @@ import {
   MoreHorizontal,
   RefreshCw,
   RotateCcw,
+  Sailboat,
   School,
   Sparkles,
   UserRound,
@@ -31,7 +32,8 @@ import { RaceTable, RegattaList } from "./Regattas";
 import { Locked, OutOfCredits } from "./site/Gate";
 import { SiteFooter, SiteHeader } from "./site/SiteHeader";
 import { resolverFor } from "@/lib/analysis";
-import { fleetTier, isGreenFleet, isOptiFleet } from "@/lib/fleets";
+import { classOf, classesSailed, className } from "@/lib/classes";
+import { fleetTier, isNoviceFleet, noviceLabel } from "@/lib/fleets";
 import { downloadCsv, fmtDate } from "@/lib/format";
 import {
   EMPTY,
@@ -52,9 +54,11 @@ import { percentile } from "@/lib/standings";
 import { toLoaded, type RegattaResult } from "@/lib/stats";
 import { markPaid, paidFor, spend, useWallet } from "@/lib/wallet";
 import { VerifiedBadge, VerifyButton, ViewCount } from "@/components/auth/Badge";
+import { Qualifications } from "@/components/site/Qualifications";
+import { qualificationsFrom } from "@/lib/qualifications";
 
 type Profile = { name: string };
-type Filters = { green: boolean; other: boolean };
+type Filters = { green: boolean };
 type Tab = "overview" | "regattas" | "races" | "compare" | "clubs";
 
 const PROFILE_KEY = "mss:profile";
@@ -92,7 +96,8 @@ export default function Dashboard() {
   const [ready, setReady] = useState(false);
   const [store, setStore] = useState<Store>(EMPTY);
   const [fields, setFields] = useState<Fields>({});
-  const [filters, setFilters] = useState<Filters>({ green: false, other: false });
+  const [filters, setFilters] = useState<Filters>({ green: false });
+  const [boat, setBoatState] = useState("all");
   const [season, setSeason] = useState("all");
   const [tab, setTab] = useState<Tab>("overview");
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -120,7 +125,9 @@ export default function Dashboard() {
       setStore(c.store);
       setFields(c.fields);
     }
-    setFilters(readJson(FILTER_KEY, { green: false, other: false }));
+    setFilters({ green: !!readJson<Partial<Filters>>(FILTER_KEY, {}).green });
+    const b = q.get("boat");
+    if (b) setBoatState(b);
     const t = q.get("tab") as Tab | null;
     if (t && TABS.some(([k]) => k === t)) setTab(t);
     setReady(true);
@@ -231,35 +238,38 @@ export default function Dashboard() {
   // ---- derived data ----
   const name = profile?.name ?? "";
   const meKey = sailorKey(name);
-  // Ratings use every Optimist regatta (including Green) so fleet strength is measured consistently.
+  // Ratings use every regatta with whole-fleet results (novice fleets too) so fleet strength is measured consistently.
   const loaded = useMemo(() => toLoaded(store.results, fields, name), [store.results, fields, name]);
   const ratings = useMemo(
-    () => computeRatings(loaded.map((r) => ({ id: r.id, date: r.date, tier: fleetTier(r.fleet), field: r.field })), [meKey]),
+    () => computeRatings(loaded.map((r) => ({ id: r.id, date: r.date, tier: fleetTier(r.fleet, r.name), field: r.field })), [meKey]),
     [loaded, meKey],
   );
   const history = useMemo(() => ratings.history.get(meKey) ?? [], [ratings, meKey]);
   const perf = useMemo(() => new Map<string, RatingPoint>(history.map((h) => [h.regattaId, h])), [history]);
 
-  const visibleFleet = useCallback(
-    (fleet: string) => (isOptiFleet(fleet) ? filters.green || !isGreenFleet(fleet) : filters.other),
-    [filters],
-  );
+  // Boats this sailor races, most regattas first ("Optimist · 420"), and the one picked in the filter.
+  const everything = useMemo(() => [...store.results, ...store.unscored], [store.results, store.unscored]);
+  const boats = useMemo(() => classesSailed(everything), [everything]);
+  const pickedBoat = boat !== "all" && boats.some((b) => b.id === boat) ? boat : "all";
+  const inBoat = useCallback((r: { fleet: string; name: string }) => pickedBoat === "all" || classOf(r.fleet, r.name) === pickedBoat, [pickedBoat]);
+  const boatItems = everything.filter(inBoat);
+  const noviceCount = boatItems.filter((r) => isNoviceFleet(r.fleet)).length;
+  // Novice fleets are hidden unless asked for, or unless they are all this sailor has.
+  const hideNovice = !filters.green && noviceCount < boatItems.length;
+  const visible = useCallback((r: { fleet: string; name: string }) => inBoat(r) && !(hideNovice && isNoviceFleet(r.fleet)), [inBoat, hideNovice]);
   const seasons = useMemo(
-    () => [...new Set(store.results.filter((r) => visibleFleet(r.fleet)).map((r) => r.date.slice(0, 4)))].sort().reverse(),
-    [store.results, visibleFleet],
+    () => [...new Set(store.results.filter(visible).map((r) => r.date.slice(0, 4)))].sort().reverse(),
+    [store.results, visible],
   );
   const results = useMemo(
-    () => store.results.filter((r) => visibleFleet(r.fleet) && (season === "all" || r.date.startsWith(season))),
-    [store.results, visibleFleet, season],
+    () => store.results.filter((r) => visible(r) && (season === "all" || r.date.startsWith(season))),
+    [store.results, visible, season],
   );
-  const unscored = store.unscored.filter((r) => visibleFleet(r.fleet) && (season === "all" || r.date.startsWith(season)));
+  const unscored = store.unscored.filter((r) => visible(r) && (season === "all" || r.date.startsWith(season)));
   const visibleHistory = useMemo(() => {
     const ids = new Set(results.map((r) => r.id));
     return history.filter((h) => ids.has(h.regattaId));
   }, [history, results]);
-  const everything = [...store.results, ...store.unscored];
-  const greenCount = everything.filter((r) => isOptiFleet(r.fleet) && isGreenFleet(r.fleet)).length;
-  const otherCount = everything.filter((r) => !isOptiFleet(r.fleet)).length;
   const myClub = useMemo(() => {
     const resolve = resolverFor(loaded);
     const counts = new Map<string, { name: string; n: number }>();
@@ -272,6 +282,18 @@ export default function Dashboard() {
   }, [store.results, loaded]);
   const sail = useMemo(() => [...store.results].sort((a, b) => b.date.localeCompare(a.date)).find((r) => r.me.sail && r.me.sail !== "TBD")?.me.sail ?? "", [store.results]);
   const since = useMemo(() => (store.results.length ? Math.min(...store.results.map((r) => new Date(r.date).getFullYear())) : null), [store.results]);
+
+  const quals = useMemo(
+    () =>
+      qualificationsFrom(
+        [
+          ...store.results.map((r) => ({ regatta: r.name, date: r.date, url: r.url, place: r.me.place, entrants: r.entrants })),
+          ...store.unscored.map((r) => ({ regatta: r.name, date: r.date, url: r.url })),
+        ],
+        (upcoming ?? []).map((u) => ({ regatta: u.regatta, date: u.date, url: `/regatta/${u.regattaId}` })),
+      ),
+    [store.results, store.unscored, upcoming],
+  );
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
@@ -299,6 +321,13 @@ export default function Dashboard() {
   const setFilter = (f: Filters) => {
     setFilters(f);
     writeJson(FILTER_KEY, f);
+  };
+  const setBoat = (b: string) => {
+    setBoatState(b);
+    const url = new URL(window.location.href);
+    if (b === "all") url.searchParams.delete("boat");
+    else url.searchParams.set("boat", b);
+    window.history.replaceState(null, "", url);
   };
   const hasData = store.results.length > 0 || store.unscored.length > 0;
   const changeTab = (t: Tab) => {
@@ -355,6 +384,16 @@ export default function Dashboard() {
                         {sail}
                       </span>
                     )}
+                    {boats.length > 0 && (
+                      <span title="Boats raced">
+                        <Sailboat aria-hidden />
+                        {boats
+                          .filter((b) => b.id !== "other")
+                          .slice(0, 4)
+                          .map((b) => b.name)
+                          .join(" · ") || "Other boats"}
+                      </span>
+                    )}
                     {since && (
                       <span>
                         <CalendarDays aria-hidden />
@@ -367,6 +406,7 @@ export default function Dashboard() {
                     </span>
                     <ViewCount name={profile.name} />
                   </div>
+                  <Qualifications name={profile.name} quals={quals} />
                 </div>
               </div>
               <div className="dash-actions" ref={actionsRef}>
@@ -452,7 +492,7 @@ export default function Dashboard() {
               <div className="card status fx-in" role="status">
                 <RefreshCw className="spin" aria-hidden style={{ width: 16, height: 16 }} />
                 <span>
-                  {progress.total ? `Loading results… ${progress.done} of ${progress.total} regattas` : "Finding every regatta registered on Clubspot…"}
+                  {progress.total ? `Loading results… ${progress.done} of ${progress.total} regattas` : "Finding every regatta on Clubspot and Techscore…"}
                 </span>
                 <div className="loadbar">
                   <span style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 6}%` }} />
@@ -466,7 +506,7 @@ export default function Dashboard() {
               <div className="card setup" style={{ margin: 0, maxWidth: "none", padding: 32 }}>
                 <h2>No regattas found</h2>
                 <p>
-                  Nothing on Clubspot matches <b>{profile.name}</b>. Use the name exactly as it appears on regatta registrations (First Last), or{" "}
+                  Nothing on Clubspot or Techscore matches <b>{profile.name}</b>. Use the name exactly as it appears on regatta registrations (First Last), or{" "}
                   <Link href={`/search?${new URLSearchParams({ q: profile.name })}`}>search for similar names</Link>.
                 </p>
               </div>
@@ -483,21 +523,31 @@ export default function Dashboard() {
                       onChange={setSeason}
                       options={[{ value: "all", label: "All seasons" }, ...seasons.map((y) => ({ value: String(y), label: `${y} season` }))]}
                     />
-                    {greenCount > 0 && (
+                    {boats.length > 1 && (
+                      <div className="boat-filter" role="radiogroup" aria-label="Boat">
+                        {[{ id: "all", name: "All boats", count: everything.length }, ...boats].map((b) => (
+                          <button
+                            key={b.id}
+                            role="radio"
+                            aria-checked={pickedBoat === b.id}
+                            className={`chip${pickedBoat === b.id ? " on" : ""}`}
+                            onClick={() => setBoat(b.id)}
+                          >
+                            {b.id === "all" ? "All boats" : className(b.id)}
+                            <span className="n">{b.count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {noviceCount > 0 && noviceCount < boatItems.length && (
                       <label className="toggle">
                         <input type="checkbox" checked={filters.green} onChange={(e) => setFilter({ ...filters, green: e.target.checked })} />
-                        Include Green fleet
-                      </label>
-                    )}
-                    {otherCount > 0 && (
-                      <label className="toggle">
-                        <input type="checkbox" checked={filters.other} onChange={(e) => setFilter({ ...filters, other: e.target.checked })} />
-                        Include other classes
+                        Include {noviceLabel(boatItems)}
                       </label>
                     )}
                     <span className="spacer" />
                     <span className="small faint">
-                      {results.length} of {store.results.length} regattas shown
+                      {results.length} of {store.results.filter(inBoat).length} {pickedBoat === "all" ? "" : `${className(pickedBoat)} `}regattas shown
                     </span>
                   </div>
                 )}
@@ -533,7 +583,7 @@ export default function Dashboard() {
               </>
             )}
             <p className="app-foot">
-              Results from Clubspot, checked against official results. Ratings are sailingstats.com&rsquo;s own estimate.
+              Results from Clubspot and Techscore (high school and college sailing), checked against official results. Ratings are sailingstats.com&rsquo;s own estimate.
             </p>
           </>
         )}

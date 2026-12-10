@@ -86,3 +86,10 @@ test("college roster", () => {
   assert.equal(r.length, 6);
   assert.deepEqual(r[1], { slug: "griggs-diemar", name: "Griggs Diemar", year: 2025 });
 });
+
+test("sailor page slugs come from the name", async () => {
+  const { sailorSlug } = await import("./techscore");
+  assert.equal(sailorSlug("Lauren-Grace MacVaugh Howe"), "lauren-grace-macvaugh-howe");
+  assert.equal(sailorSlug("Charlotte Cheng-Sun"), "charlotte-cheng-sun");
+  assert.equal(sailorSlug("José Núñez"), "jose-nunez");
+});

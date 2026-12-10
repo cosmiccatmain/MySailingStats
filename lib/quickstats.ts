@@ -3,7 +3,9 @@
 // fetched in parallel on the server. The full dashboard loads everything.
 
 import { fetchResults, findRegistrationsAll } from "./clubspot";
-import { fleetTier, isOptiFleet, type Tier } from "./fleets";
+import { classesSailed, isNotRacing } from "./classes";
+import { fleetTier, type Tier } from "./fleets";
+import { qualificationsFrom, type Qualification } from "./qualifications";
 import { percentile } from "./standings";
 
 export type QuickResult = {
@@ -30,6 +32,10 @@ export type QuickStats = {
   firstDate: string | null;
   lastDate: string | null;
   fleets: string[];
+  /** Boats raced, most regattas first: ["Optimist", "420"]. */
+  boats: string[];
+  /** Events that need qualifying: registered for (upcoming) or raced. */
+  qualifications: Qualification[];
 };
 
 const SAMPLE = 10;
@@ -37,7 +43,11 @@ const within = <T,>(p: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]).catch(() => null);
 
 export async function quickStats(name: string, aka: string[] = []): Promise<QuickStats> {
-  const regs = (await findRegistrationsAll(name, aka)).filter((r) => !/coach|spectator/i.test(r.className));
+  const [all, upcomingRegs] = await Promise.all([
+    findRegistrationsAll(name, aka),
+    within(findRegistrationsAll(name, aka, "upcoming"), 6000).then((x) => x ?? []),
+  ]);
+  const regs = all.filter((r) => !isNotRacing(r.className));
   const recent = regs.slice(0, SAMPLE);
   const found = await Promise.all(
     recent.map(async (r) => {
@@ -54,7 +64,7 @@ export async function quickStats(name: string, aka: string[] = []): Promise<Quic
           place: me.place,
           entrants,
           pct: percentile(me.place, entrants),
-          tier: fleetTier(r.className),
+          tier: fleetTier(r.className, r.regatta),
         } satisfies QuickResult,
         club: me.club,
       };
@@ -82,6 +92,16 @@ export async function quickStats(name: string, aka: string[] = []): Promise<Quic
     sail: regs.find((r) => r.sail && r.sail !== "TBD")?.sail ?? "",
     firstDate: regs.length ? regs[regs.length - 1].date : null,
     lastDate: regs[0]?.date ?? null,
-    fleets: fleets.filter(isOptiFleet).concat(fleets.filter((f) => !isOptiFleet(f))).slice(0, 6),
+    fleets: fleets.slice(0, 6),
+    boats: classesSailed(regs.map((r) => ({ fleet: r.className, regatta: r.regatta })))
+      .filter((b) => b.id !== "other")
+      .map((b) => b.name),
+    qualifications: qualificationsFrom(
+      regs.map((r) => {
+        const got = results.find((x) => x.regattaId === r.regattaId && x.fleet === r.className);
+        return { regatta: r.regatta, date: r.date, url: `/regatta/${r.regattaId}`, place: got?.place, entrants: got?.entrants };
+      }),
+      upcomingRegs.filter((r) => !isNotRacing(r.className)).map((r) => ({ regatta: r.regatta, date: r.date, url: `/regatta/${r.regattaId}` })),
+    ),
   };
 }

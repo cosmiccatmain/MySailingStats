@@ -316,3 +316,64 @@ export async function collegeRoster(school: string, season: string): Promise<Ros
     return [];
   }
 }
+
+// ---------- a sailor's school results, by name ----------
+
+/** Techscore sailor pages live at /sailors/first-last/. */
+export const sailorSlug = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+const plain = (s: string) => sailorSlug(s).replace(/-/g, " ");
+
+export type SchoolResult = {
+  site: "hs" | "college";
+  regattaSlug: string;
+  season: string;
+  regatta: string;
+  host: string;
+  date: string;
+  role: string;
+  place: number;
+  of: number;
+  div: string | null;
+  level: Level;
+  school: string;
+  url: string;
+};
+
+/**
+ * High school and college results for a sailor, matched by exact name on both
+ * Techscore sites. Only placed finishes are returned.
+ */
+export async function schoolResults(name: string): Promise<SchoolResult[]> {
+  const slug = sailorSlug(name);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)+$/.test(slug) || slug.length > 80) return [];
+  const sites = ["hs", "college"] as const;
+  const profiles = await Promise.all(sites.map((site) => sailorProfile(slug, site).then((p) => (p && plain(p.name) === plain(name) ? { site, p } : null))));
+  return profiles.flatMap((x) =>
+    !x
+      ? []
+      : x.p.history
+          .filter((h) => h.place != null && h.of && h.date && h.regattaSlug)
+          .map((h) => ({
+            site: x.site,
+            regattaSlug: h.regattaSlug,
+            season: h.season,
+            regatta: h.regatta,
+            host: h.host,
+            date: h.date,
+            role: h.role,
+            place: h.place!,
+            of: h.of!,
+            div: h.div,
+            level: h.level,
+            school: x.p.school,
+            url: `${x.site === "hs" ? HS : COLLEGE}/${h.season}/${h.regattaSlug}/`,
+          })),
+  );
+}

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { clubResolver } from "@/lib/clubs";
 import type { FieldRow } from "@/lib/field";
-import { fleetTier, TIER_LABEL } from "@/lib/fleets";
+import { CLASS_BY_ID, classOf, className, OTHER } from "@/lib/classes";
+import { fleetTier, tierLabel } from "@/lib/fleets";
 import { downloadCsv, fmtDate, ordinal } from "@/lib/format";
 import type { RatingPoint } from "@/lib/rating";
 import { percentile } from "@/lib/standings";
@@ -13,9 +14,14 @@ import { allRaces, type RegattaResult } from "@/lib/stats";
 import { hasFeature } from "@/lib/plans";
 import { useWallet } from "@/lib/wallet";
 
-export function TierBadge({ fleet }: { fleet: string }) {
-  const tier = fleetTier(fleet);
-  return <span className={`badge tier-${tier}`}>{TIER_LABEL[tier]}</span>;
+export function TierBadge({ fleet, regatta = "" }: { fleet: string; regatta?: string }) {
+  const cls = classOf(fleet, regatta);
+  return (
+    <>
+      {cls !== OTHER && !CLASS_BY_ID[cls].re.test(regatta) && <span className="badge boat">{className(cls)}</span>}
+      <span className={`badge tier-${fleetTier(fleet, regatta)}`}>{tierLabel(fleet, regatta)}</span>
+    </>
+  );
 }
 
 export function RegattaList(props: {
@@ -54,13 +60,13 @@ export function RegattaList(props: {
         const pct = percentile(r.me.place, r.entrants);
         const perf = props.perf.get(r.id);
         return (
-          <details key={r.id} className={`card regatta tier-${fleetTier(r.fleet)}`}>
+          <details key={r.id} className={`card regatta tier-${fleetTier(r.fleet, r.name)}`}>
             <summary>
               <ChevronRight className="chev" aria-hidden />
               <div className="rg-main">
                 <div className="rg-name">
                   {r.name}
-                  <TierBadge fleet={r.fleet} />
+                  <TierBadge fleet={r.fleet} regatta={r.name} />
                 </div>
                 <div className="rg-meta">
                   {fmtDate(r.date)}
@@ -97,6 +103,7 @@ export function RegattaList(props: {
                 )}
                 <span>{r.fleet}</span>
                 {r.me.sail && <span>#{r.me.sail}</span>}
+                {(r.source === "hs" || r.source === "college") && <span>Team&rsquo;s place in its division, from Techscore</span>}
               </div>
               <div className="races">
                 {r.me.races.map((race) => (

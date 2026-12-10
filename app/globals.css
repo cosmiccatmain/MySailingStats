@@ -583,3 +583,30 @@ tr.focus-row td { background: color-mix(in srgb, var(--series-1) 7%, transparent
 .sel-opt[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .sel-opt .ck { margin-left: auto; width: 17px; height: 17px; color: var(--link); flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .pop { animation: none; } .sel-btn .chev { transition: none; } }
+
+/* Boat filter: "All boats · Optimist · 420" */
+.boat-filter { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.boat-filter .chip { cursor: pointer; }
+.boat-filter .chip .n { font-size: 12px; font-weight: 600; opacity: .7; font-variant-numeric: tabular-nums; }
+.badge.boat::before { display: none; }
+.badge.boat { color: var(--text-secondary); }
+
+/* Qualifications on a sailor's profile */
+.quals { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.qual {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: color-mix(in srgb, var(--gold, #c9a227) 14%, transparent); color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--gold, #c9a227) 45%, transparent);
+}
+.qual svg { width: 15px; height: 15px; color: var(--gold, #c9a227); flex: none; }
+.qual.past { background: transparent; border-color: var(--border); color: var(--text-secondary); }
+.qual.past svg { color: var(--text-muted); }
+.qual small { font-weight: 500; color: var(--text-muted); }
+.qual.self { border-style: dashed; }
+
+/* Delete team */
+.btn-danger { background: var(--bad, #c62828); color: #fff; border: 1px solid var(--bad, #c62828); }
+.btn-danger:hover:not(:disabled) { filter: brightness(1.08); }
+.btn-danger:disabled { opacity: .45; cursor: not-allowed; }
+.danger-zone { border-color: color-mix(in srgb, var(--bad, #c62828) 35%, var(--border)); }
+.danger-zone label { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }

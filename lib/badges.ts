@@ -16,6 +16,7 @@ export type Badge = {
   class_year: number | null;
   boats: string | null;
   instagram: string | null;
+  qualifications?: string | null;
   views: number;
   gold: boolean;
 };
