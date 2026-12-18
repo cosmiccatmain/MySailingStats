@@ -46,6 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, lastModified: now, changeFrequency: "hourly", priority: 1 },
     { url: `${SITE_URL}/pricing`, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${SITE_URL}/feed`, changeFrequency: "daily", priority: 0.5 },
   ];
   let rows: Row[] = [];
   try {

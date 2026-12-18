@@ -120,6 +120,10 @@ export function SiteHeader({ variant = "bar" }: { variant?: "bar" | "shell" }) {
                   <b>Team</b>
                   <small>Your team&rsquo;s rankings and members</small>
                 </Link>
+                <Link className="mp-link" href="/feed" role="menuitem">
+                  <b>Feed</b>
+                  <small>Posts from sailors, parents and coaches</small>
+                </Link>
               </div>
               <div className="mp-col">
                 <h4>Plans</h4>
@@ -204,6 +208,7 @@ export function SiteFooter() {
           <nav>
             <Link href="/">Search</Link>
             <Link href="/dashboard">My dashboard</Link>
+            <Link href="/feed">Feed</Link>
             <Link href="/coaches">For coaches</Link>
           </nav>
         </div>
