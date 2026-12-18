@@ -1,10 +1,12 @@
 // Global sailing search: sailors, coaches, regattas, clubs and boats across
 // Clubspot (usoda.org and thousands of club sites worldwide) plus Regatta
-// Network's event calendar. Every query here hits an index on Clubspot except
-// sail-number / boat-name lookups, which are slower and capped by a timeout.
+// Network's event calendar. Sailors and boats come from our index of public
+// results plus Clubspot's older registrations (see registrations.ts); regattas
+// and clubs from Clubspot's own index.
 
 import { clubKey, isAbbreviation } from "./clubs";
-import { escapeRe, parse, titleCase } from "./clubspot";
+import { parse, titleCase } from "./clubspot";
+import { findRegRows, type RegRow } from "./registrations";
 import { searchRegattaNetwork } from "./regattanetwork";
 import { normalize } from "./standings";
 import { compact, distance, identityKey, nameSplits, nicknameOf, sameSailorBySail, sameSurname, surnameVariants, type Split } from "./names";
@@ -78,33 +80,6 @@ function words(q: string): string[] {
 }
 
 // ---------- people ----------
-
-type RegRow = {
-  objectId: string;
-  firstName?: string;
-  lastName?: string;
-  sailNumber?: string | number;
-  boatName?: string;
-  regattaObject?: Ptr & { name?: string; startDate?: { iso: string }; clubObject?: Ptr & { name?: string } };
-  boatClassObject?: Ptr & { name?: string; scoring?: { method?: string } };
-};
-const REG_KEYS = [
-  "firstName", "lastName", "sailNumber", "boatName",
-  "regattaObject.name", "regattaObject.startDate", "regattaObject.clubObject.name",
-  "boatClassObject.name", "boatClassObject.scoring",
-].join(",");
-const REG_INCLUDE = "regattaObject,regattaObject.clubObject,boatClassObject";
-
-async function registrations(where: Record<string, unknown>, limit = 400): Promise<RegRow[]> {
-  const r = await parse<{ results?: RegRow[] }>("classes/registrations", {
-    _method: "GET",
-    where: { ...where, regattaObject: { $exists: true } },
-    include: REG_INCLUDE,
-    keys: REG_KEYS,
-    limit,
-  });
-  return r.results ?? [];
-}
 
 const SAIL_LIKE = /^[a-z]{0,3}\s?\d{2,6}$/i;
 
@@ -246,15 +221,13 @@ async function searchPeople(q: string, level: LevelId, fast: boolean): Promise<P
     const variants = surnameVariants(s.last, deep);
     const firstToken = s.first.split(/[\s-]+/)[0] ?? "";
     const prefix = firstToken.slice(0, deep ? 2 : 3);
-    const named = s.first
-      ? registrations({ lastName: { $in: variants }, firstName: { $regex: `^${escapeRe(prefix)}`, $options: "i" } }, 600)
-      : Promise.resolve([] as RegRow[]);
-    if (level === "breeze") return [s.first ? named : registrations({ lastName: { $in: variants } }, 200)];
+    const named = s.first ? findRegRows({ last: variants, firstPrefix: prefix }, 600) : Promise.resolve([] as RegRow[]);
+    if (level === "breeze") return [s.first ? named : findRegRows({ last: variants }, 200)];
     return [
       // The person themselves: never crowded out by a common surname's other registrations.
       named,
-      registrations({ lastName: { $in: variants } }, big),
-      registrations({ lastName: { $regex: `^${escapeRe(titleCase(s.last.toLowerCase()))}` } }, max ? 400 : 200),
+      findRegRows({ last: variants }, big),
+      findRegRows({ lastPrefix: titleCase(s.last.toLowerCase()) }, max ? 400 : 200),
     ];
   };
   const safe = (p: Promise<RegRow[]>) => p.catch(() => [] as RegRow[]);
@@ -288,14 +261,7 @@ async function searchPeople(q: string, level: LevelId, fast: boolean): Promise<P
     const top = people.find((p) => p.match === "exact" || p.match === "close");
     if (top?.sails.size) {
       const sails = [...top.sails].slice(0, 3);
-      const byNumber = await Promise.all(
-        sails.flatMap((v) => [v, ...(/^\d+$/.test(v) ? [Number(v)] : [])]).map((v) =>
-          parse<{ results?: RegRow[] }>("classes/registrations", { _method: "GET", where: { sailNumber: v }, include: REG_INCLUDE, keys: REG_KEYS, limit: 80 }).then(
-            (r) => r.results ?? [],
-            () => [] as RegRow[],
-          ),
-        ),
-      );
+      const byNumber = await Promise.all(sails.map((v) => findRegRows({ sail: v }, 80).catch(() => [] as RegRow[])));
       const others = groupPeople(byNumber.flat().filter((r) => !seen.has(r.objectId)));
       for (const o of others) {
         if (normalize(o.name) === normalize(top.name)) {
@@ -321,22 +287,11 @@ async function searchBoats(q: string): Promise<BoatHit[]> {
   const t = q.trim();
   if (!t) return [];
   const sailLike = SAIL_LIKE.test(t);
-  // sailNumber and boatName aren't indexed on Clubspot: $in / $exists force a full scan (10s+), while a
-  // plain equality with a small limit stops as soon as it has enough matches. So run one query per variant.
   const variants = sailLike
     ? [...new Set([t.replace(/^[a-z]+\s?/i, ""), t.toUpperCase().replace(/\s+/g, "")])]
     : [...new Set([t, titleCase(t.toLowerCase())])];
-  const field = sailLike ? "sailNumber" : "boatName";
   const batches = await Promise.all(
-    variants.map((v) =>
-      parse<{ results?: RegRow[] }>("classes/registrations", {
-        _method: "GET",
-        where: { [field]: v },
-        include: REG_INCLUDE,
-        keys: REG_KEYS,
-        limit: 60,
-      }).then((r) => r.results ?? [], () => [] as RegRow[]),
-    ),
+    variants.map((v) => findRegRows(sailLike ? { sail: v } : { boat: v }, 60).catch(() => [] as RegRow[])),
   );
   const seen = new Set<string>();
   const rows = batches

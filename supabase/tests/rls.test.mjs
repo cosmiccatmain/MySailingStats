@@ -221,6 +221,25 @@ JSON.stringify(pop.rows.map((x) => [x.q, Number(x.searches)])) === JSON.stringif
   const mineDel = await as(A, 'authenticated', `delete from public.posts where id=$1`, [row.id]);
   mineDel.affectedRows === 1 ? ok('users delete their own posts') : bad('own delete');
 }
+// sailor index
+{
+  const reg = { regatta_id: 'RG1', regatta_name: 'Sugar Bowl', start_date: '2026-11-26T05:00:00Z' };
+  const row = (id, first, last, extra = {}) => ({ id, registration_id: id.split(':')[0], first_name: first, last_name: last, sail: 'usa 22853', regatta_name: 'Sugar Bowl', regatta_start: '2026-11-26T05:00:00Z', host_club: 'USODA', class_id: 'C1', class_name: 'Opti Championship', scoring_method: 'low_point', ...extra });
+  await expectErr('signed-in users cannot write the sailor index', () => as(A, 'authenticated', `select public.replace_sailor_regatta($1, $2)`, [reg, JSON.stringify([row('R1', 'X', 'Y')])]));
+  const n1 = await as(null, 'service_role', `select public.replace_sailor_regatta($1, $2) n`, [reg, JSON.stringify([row('R1', 'Sofia ', 'Fantarella'), row('R2', 'Mason', 'Lim'), row('R2:1', 'Ann', 'Lim', { role: 'crew' })])]);
+  n1.rows[0].n === 3 ? ok('service role indexes a regatta') : bad('index rows ' + JSON.stringify(n1.rows));
+  const found = await db.query(`select id, first_lc, last_lc, sail_uc from public.sailor_entries where last_lc in ('fantarella') or last_lc like 'li%' order by id`);
+  JSON.stringify(found.rows.map((r) => [r.id, r.first_lc, r.sail_uc])) === JSON.stringify([['R1', 'sofia', 'USA22853'], ['R2', 'mason', 'USA22853'], ['R2:1', 'ann', 'USA22853']]) ? ok('names and sail numbers are searchable in lower/upper case') : bad(JSON.stringify(found.rows));
+  await as(null, 'service_role', `select public.replace_sailor_regatta($1, $2)`, [reg, JSON.stringify([row('R1', 'Sofia', 'Fantarella')])]);
+  const after = await db.query(`select (select count(*)::int from public.sailor_entries where regatta_id='RG1') n, (select entries from public.sailor_index_regattas where regatta_id='RG1') e, (select status from public.sailor_index_regattas where regatta_id='RG1') s`);
+  after.rows[0].n === 1 && after.rows[0].e === 1 && after.rows[0].s === 'indexed' ? ok('re-indexing a regatta replaces its entries') : bad(JSON.stringify(after.rows));
+  await as(null, 'service_role', `select public.replace_sailor_regatta($1, '[]')`, [{ ...reg, regatta_id: 'RG2', status: 'skipped' }]);
+  const sk = await db.query(`select status, entries from public.sailor_index_regattas where regatta_id='RG2'`);
+  sk.rows[0]?.status === 'skipped' && sk.rows[0].entries === 0 ? ok('skipped regattas are recorded') : bad(JSON.stringify(sk.rows));
+  await expectErr('anon cannot read the sailor index', () => as(null, 'anon', `select * from public.sailor_entries`));
+  await expectErr('signed-in users cannot read the sailor index', () => as(A, 'authenticated', `select * from public.sailor_entries`));
+  await expectErr('signed-in users cannot move the backfill cursor', () => as(A, 'authenticated', `insert into public.sailor_index_state (key, value) values ('x', 'y')`));
+}
 // cascade
 await db.query(`delete from auth.users where id=$1`, [A]);
 const left = await db.query(`select (select count(*) from public.profiles where id=$1)::int p, (select count(*) from public.sailor_claims where user_id=$1)::int c`, [A]);

@@ -3,10 +3,12 @@
 // their pages render in the browser from Clubspot's public Parse API and
 // results service, so we call those directly.
 
+import { parse } from "./parse-api";
+import { findRegRows, type RegRow } from "./registrations";
 import { computeStandings, normalize, type RawEntry, type Standing } from "./standings";
 
-const PARSE_URL = "https://theclubspot.com/parse";
-const PARSE_APP_ID = "myclubspot2017"; // public app id shipped in every Clubspot site's page JS
+export { parse };
+
 const RESULTS_URL = "https://results.theclubspot.com";
 // Clubspot's results pages switch to the v5 scorer for regattas starting after this date.
 const V5_CUTOFF = Date.parse("2024-12-31T23:59:59.999Z");
@@ -27,42 +29,14 @@ export type Registration = {
   sail: string;
 };
 
-export async function parse<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const res = await fetch(`${PARSE_URL}/${path}`, {
-    method: "POST",
-    headers: { "X-Parse-Application-Id": PARSE_APP_ID, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`Clubspot ${path} failed: ${res.status}`);
-  return res.json() as Promise<T>;
-}
-
-type Ptr = { objectId: string };
-type RegRow = {
-  objectId: string;
-  firstName?: string;
-  lastName?: string;
-  sailNumber?: string | number;
-  status?: string;
-  archived?: boolean;
-  regattaObject?: Ptr & {
-    name?: string;
-    startDate?: { iso: string };
-    archived?: boolean;
-    clubObject?: Ptr & { name?: string };
-  };
-  boatClassObject?: Ptr & { name?: string; scoring?: { method?: string } };
-};
-
 export const titleCase = (s: string) => s.replace(/(^|[\s'-])(\p{L})/gu, (m) => m.toUpperCase());
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * Every Clubspot regatta registration under this sailor's name, across all
- * clubs. The last name is matched exactly (in a few capitalisations, plus a
- * prefix match — these hit Clubspot's index, so it's fast); the first name is
- * then checked loosely so "Max" finds "Maxwell".
+ * Every Clubspot regatta this sailor raced in, across all clubs. The last name
+ * is matched exactly (any capitalisation, plus a prefix match); the first name
+ * is then checked loosely so "Max" finds "Maxwell". Upcoming regattas only come
+ * from Clubspot's pre-2021 registrations: results (and so the index) start once racing does.
  */
 export async function findRegistrations(fullName: string, when: "past" | "upcoming" = "past"): Promise<Registration[]> {
   const tokens = fullName.trim().split(/\s+/).filter(Boolean);
@@ -75,26 +49,14 @@ export async function findRegistrations(fullName: string, when: "past" | "upcomi
     for (const v of [l, titleCase(l.toLowerCase()), l.toLowerCase(), l.toUpperCase()]) lastCandidates.add(v);
   }
 
-  // Two indexed lookups run in parallel ($or across them is far slower on Clubspot).
-  const query = (lastName: unknown) =>
-    parse<{ results?: RegRow[]; error?: string }>("classes/registrations", {
-      _method: "GET",
-      where: { lastName, regattaObject: { $exists: true } },
-      include: "regattaObject,regattaObject.clubObject,boatClassObject",
-      keys: [
-        "firstName", "lastName", "sailNumber", "status", "archived",
-        "regattaObject.name", "regattaObject.startDate", "regattaObject.archived",
-        "regattaObject.clubObject.name", "boatClassObject.name", "boatClassObject.scoring",
-      ].join(","),
-      limit: 1000,
-    });
+  // Our sailor index (built from public results) plus Clubspot's own registrations, which
+  // it still serves for regattas before 2021. Exact surnames and a prefix match run in parallel.
   const [exact, prefix] = await Promise.all([
-    query({ $in: [...lastCandidates] }),
-    query({ $regex: `^${escapeRe(rest)}` }),
+    findRegRows({ last: [...lastCandidates] }, 1000),
+    findRegRows({ lastPrefix: rest }, 1000),
   ]);
-  if (exact.error) throw new Error(exact.error);
   const rows = new Map<string, RegRow>();
-  for (const r of [...(exact.results ?? []), ...(prefix.results ?? [])]) rows.set(r.objectId, r);
+  for (const r of [...exact, ...prefix]) rows.set(r.objectId, r);
 
   const wantFirst = normalize(first);
   const wantLast = normalize(rest);
@@ -118,7 +80,7 @@ export async function findRegistrations(fullName: string, when: "past" | "upcomi
     const prev = byKey.get(key);
     if (prev && (prev.confirmed || !confirmed)) continue;
     byKey.set(key, {
-      registrationId: r.objectId,
+      registrationId: r.objectId.split(":")[0], // crew rows are "<registration>:<n>"
       regattaId: rg.objectId,
       regatta: rg.name ?? "Regatta",
       date: rg.startDate.iso,

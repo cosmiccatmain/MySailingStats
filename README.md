@@ -16,8 +16,9 @@ results.
 
 ### Search sources
 
-- **Clubspot** (includes every USODA event): regattas by keyword, clubs, sailors and coaches from
-  registrations (last name), boats by sail number or boat name.
+- **Clubspot** (includes every USODA event): regattas by keyword and clubs from Clubspot's index;
+  sailors, coaches and boats (sail number or boat name) from our sailor index of public results, plus
+  Clubspot's own registrations for events before 2021 (see "Sailor index" below).
 - **Regatta Network**: the public event calendar (`lib/regattanetwork.ts`), linked out to the event page.
 
 ### Search behaviour
@@ -48,8 +49,23 @@ public API. The app calls the same endpoints server-side (`lib/clubspot.ts`):
 
 | What | Endpoint |
 |---|---|
-| Every regatta the sailor registered for, at any club | Parse class `registrations`, matched on last name (indexed) then first name |
+| Every regatta the sailor raced in, at any club | Our sailor index (`sailor_entries`, below), matched on last name then first name; plus Parse class `registrations` for events before 2021 |
 | Scores for the class (fleet) they sailed | `results.theclubspot.com/clubspot-results-v3` (≤ 2024) / `-v5` (2025+) |
+
+### Sailor index
+
+Clubspot made its registrations private from 2021 on, so a name search there finds no current sailor.
+Results are still public and name every boat's skipper and crew, so `lib/sailor-indexer.ts` copies them
+into Supabase (`sailor_entries`, one row per sailor per regatta; migration `*_sailor_index.sql`), and
+`lib/registrations.ts` searches there first. Upcoming regattas aren't in it: results start once racing does.
+
+- **Daily job**: Vercel Cron calls `/api/cron/index-sailors` (`vercel.json`). It refreshes regattas from
+  the last 10 days, retries failed ones, then works back through older seasons to 2019, four requests at
+  a time, within about four minutes. Needs `CRON_SECRET` set in Vercel (any long random string; Vercel
+  sends it to the route) and `SUPABASE_SERVICE_ROLE_KEY`.
+- **First backfill, faster**: `vercel env pull .env.local`, then
+  `npx tsx --env-file=.env.local scripts/index-sailors.ts --minutes 60`. It reads about six regattas a
+  second; the backfill to 2019 takes roughly an hour. `--dry` reads into memory only and writes nothing.
 
 The sailor's row is matched by registration id, so there's no guessing between same-named sailors in one
 event. Clubspot returns raw race scores without placings, so `lib/standings.ts` ranks them the way
