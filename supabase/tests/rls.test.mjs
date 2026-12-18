@@ -184,6 +184,43 @@ await expectErr('anon cannot call popular_searches', () => as(null, 'anon', `sel
 for (const [q, n] of [['Orange Bowl', 4], ['orange  bowl', 1], ['Margot McGeagh', 1], ['22179', 3]]) for (let i = 0; i < n; i++) await db.query(`insert into public.search_events (q, q_norm, kind, results) values ($1, lower(regexp_replace($1,'\\s+',' ','g')), 'all', 5)`, [q]);
 const pop = await as(null, 'service_role', `select * from public.popular_searches(14, 3, 8)`);
 JSON.stringify(pop.rows.map((x) => [x.q, Number(x.searches)])) === JSON.stringify([['orange  bowl', 5], ['22179', 3]]) ? ok('popular_searches groups terms and hides rare ones: ' + JSON.stringify(pop.rows.map((x) => [x.q, Number(x.searches)]))) : bad(JSON.stringify(pop.rows));
+// posts
+{
+  const mine = await as(A, 'authenticated', `insert into public.posts (body) values ($1) returning id, author_name, author_type, user_id, hidden`, ['  Great racing today!  ']);
+  const row = mine.rows[0];
+  row?.author_name === 'Alexander' && row.author_type === 'parent' && row.user_id === A && !row.hidden ? ok('post is stamped with the author from their profile') : bad(JSON.stringify(mine.rows));
+  const body = await db.query(`select body from public.posts where id=$1`, [row.id]);
+  body.rows[0].body === 'Great racing today!' ? ok('post text is trimmed') : bad(JSON.stringify(body.rows));
+  await expectErr('users cannot pick their own author name', () => as(A, 'authenticated', `insert into public.posts (body, author_name) values ('hi', 'USODA')`));
+  await expectErr('users cannot post as someone else', () => as(A, 'authenticated', `insert into public.posts (body, user_id) values ('hi', $1)`, [C]));
+  await expectErr('anon cannot post', () => as(null, 'anon', `insert into public.posts (body) values ('hi')`));
+  await expectErr('empty posts are refused', () => as(A, 'authenticated', `insert into public.posts (body) values ('   ')`));
+  await expectErr('posts over 500 characters are refused', () => as(A, 'authenticated', `insert into public.posts (body) values ($1)`, ['x'.repeat(501)]));
+  const seen = await as(null, 'anon', `select id from public.posts`);
+  seen.rows.length === 1 ? ok('anyone can read visible posts') : bad('anon read ' + seen.rows.length);
+  const del = await as(C, 'authenticated', `delete from public.posts where id=$1`, [row.id]);
+  del.affectedRows === 0 ? ok("users cannot delete others' posts") : bad('deleted other post');
+  const hide = await as(C, 'authenticated', `update public.posts set hidden=true where id=$1`, [row.id]);
+  hide.affectedRows === 0 ? ok('non-admins cannot hide posts') : bad('non-admin hid post');
+  for (let i = 0; i < 4; i++) await as(A, 'authenticated', `insert into public.posts (body) values ($1)`, ['post ' + i]);
+  await expectErr('a sixth post within 10 minutes is refused', () => as(A, 'authenticated', `insert into public.posts (body) values ('one more')`));
+  // reports: three hide a post; the reporter list is private
+  await as(C, 'authenticated', `insert into public.post_reports (post_id, reason) values ($1, 'spam')`, [row.id]);
+  await expectErr('a user reports a post only once', () => as(C, 'authenticated', `insert into public.post_reports (post_id) values ($1)`, [row.id]));
+  await expectErr('users cannot read reports', () => as(C, 'authenticated', `select * from public.post_reports`).then((r) => { if (r.rows.length === 0) throw new Error('no rows visible'); }));
+  await as(B, 'authenticated', `insert into public.post_reports (post_id) values ($1)`, [row.id]);
+  const still = await db.query(`select hidden from public.posts where id=$1`, [row.id]);
+  !still.rows[0].hidden ? ok('two reports leave a post up') : bad('hid after two');
+  await as(A, 'authenticated', `insert into public.post_reports (post_id) values ($1)`, [row.id]);
+  const gone = await as(null, 'anon', `select id from public.posts where id=$1`, [row.id]);
+  gone.rows.length === 0 ? ok('three reports hide a post from everyone else') : bad('still visible');
+  const own = await as(A, 'authenticated', `select id from public.posts where id=$1`, [row.id]);
+  own.rows.length === 1 ? ok('the author still sees their hidden post') : bad('author lost post');
+  const back = await as(B, 'authenticated', `update public.posts set hidden=false where id=$1`, [row.id]);
+  back.affectedRows === 1 ? ok('admins can restore a post') : bad('admin restore');
+  const mineDel = await as(A, 'authenticated', `delete from public.posts where id=$1`, [row.id]);
+  mineDel.affectedRows === 1 ? ok('users delete their own posts') : bad('own delete');
+}
 // cascade
 await db.query(`delete from auth.users where id=$1`, [A]);
 const left = await db.query(`select (select count(*) from public.profiles where id=$1)::int p, (select count(*) from public.sailor_claims where user_id=$1)::int c`, [A]);
